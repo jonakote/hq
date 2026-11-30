@@ -17,6 +17,7 @@ the host/Portainer level.
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `rustdesk/` | [RustDesk Server](https://github.com/rustdesk/rustdesk-server) | Self-hosted ID/rendezvous (hbbs) + relay (hbbr) server for RustDesk remote desktop clients. Uses `ports:` instead of `expose:` — see its compose file comment. |
+| `cloudbeaver/` | [CloudBeaver Community](https://github.com/dbeaver/cloudbeaver) | Browser-based database client (DBeaver's web/"cloud" edition) — joins `hq-postgres` to browse the shared Postgres instance and any other reachable DB. |
 
 ## Shared Postgres
 
