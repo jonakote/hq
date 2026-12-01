@@ -11,8 +11,8 @@ services:
       # POSTGRES_USER, not POSTGRES_USERNAME — this var was silently
       # ignored and the superuser was always "postgres" regardless of what
       # was set. Renamed so it actually takes effect.
-      POSTGRES_USER: "${POSTGRES_USER}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_USER: "${POSTGRES_USER:-postgres}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
     volumes:
       - postgres-data:/var/lib/postgresql
       # Per-app role+database provisioning — see init/README.md. Only runs
@@ -36,11 +36,13 @@ services:
     image: dpage/pgadmin4:9.17
     environment:
       PGADMIN_DEFAULT_EMAIL: "${PGADMIN_DEFAULT_EMAIL}"
-      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD}"
+      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:-admin}"
     volumes:
       - pgadmin-data:/var/lib/pgadmin
     expose:
       - "80"
+    depends_on:
+      - postgres
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/misc/ping"]
       interval: 10s
