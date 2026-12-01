@@ -4,16 +4,10 @@ services:
     # database client ("DBeaver Cloud" in common usage; there is no
     # separate SaaS product by that name — Enterprise/AWS editions are
     # paid and license-gated, Community is Apache 2.0 and covers our needs).
-    image: "dbeaver/cloudbeaver:${CLOUDBEAVER_VERSION:-latest}"
+    image: "dbeaver/cloudbeaver:latest"
     restart: unless-stopped
     expose:
-      - "8978"
-    environment:
-      # Coolify magic var — generates a public hostname routed to the
-      # port above via its managed Traefik proxy. Leave empty; Coolify
-      # fills it in. See hq-platform skill's "Exposing a service via
-      # Coolify" section.
-      SERVICE_FQDN_CLOUDBEAVER_8978: ""
+      - "1003:8978"
     volumes:
       # Server config, user accounts, and saved connections — CloudBeaver
       # keeps its own state here (not in the shared Postgres instance;

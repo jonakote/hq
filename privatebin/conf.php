@@ -7,7 +7,7 @@
 [model]
 class = Database
 [model_options]
-dsn = "pgsql:host=${STORAGE_HOST};dbname=${STORAGE_CONTAINER}"
+dsn = "pgsql:host=${STORAGE_HOST}:${STORAGE_PORT};dbname=${STORAGE_CONTAINER}"
 tbl = "privatebin_" ; table prefix
 usr = ${STORAGE_LOGIN}
 pwd = ${STORAGE_PASSWORD}

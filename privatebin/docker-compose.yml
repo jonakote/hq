@@ -3,11 +3,11 @@ services:
     # Dedicated PostgreSQL/MariaDB/MySQL-backend image (lighter than the
     # all-in-one nginx-fpm-alpine, which also bundles S3/GCS drivers we
     # don't need) — our self-hosted hastebin/pastebin alternative.
-    image: "privatebin/pdo:${PRIVATEBIN_VERSION:-stable}"
+    image: "privatebin/pdo:stable"
     restart: unless-stopped
     read_only: true
-    expose:
-      - "8080"
+    ports:
+      - "1004:8080"
     tmpfs:
       - /tmp:nodev,noexec,mode=1777
       - /run:nodev,exec,mode=1777
@@ -17,8 +17,9 @@ services:
       # network (see ../postgres/). Role/db provisioned by
       # ../postgres/init/10-app-databases.sh.
       STORAGE_HOST: postgres
-      STORAGE_LOGIN: privatebin
-      STORAGE_PASSWORD: "${PRIVATEBIN_DB_PASSWORD:-privatebin}"
+      STORAGE_PORT: 5432
+      STORAGE_LOGIN: "${PRIVATEBIN_DB_USER}"
+      STORAGE_PASSWORD: "${PRIVATEBIN_DB_PASSWORD}"
       STORAGE_CONTAINER: privatebin
     volumes:
       - ./conf.php:/srv/cfg/conf.php:ro

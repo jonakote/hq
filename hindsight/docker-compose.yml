@@ -8,10 +8,10 @@ services:
       HINDSIGHT_API_DATABASE_URL: "postgresql://${POSTGRES_DB_PASSWORD}:${POSTGRES_DB_PASSWORD}@postgres:5432/hindsight"
       # "none" runs Hindsight as a semantic-only store on bundled local
       # models. Set a provider + key below to enable fact extraction/reflect.
-      HINDSIGHT_API_LLM_PROVIDER: "${HINDSIGHT_API_LLM_PROVIDER:-none}"
-      HINDSIGHT_API_LLM_API_KEY: "${HINDSIGHT_API_LLM_API_KEY:-}"
+      HINDSIGHT_API_LLM_PROVIDER: "${HINDSIGHT_API_LLM_PROVIDER}"
+      HINDSIGHT_API_LLM_API_KEY: "${HINDSIGHT_API_LLM_API_KEY}"
       # Required — bearer token every REST/MCP request must present.
-      HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY:?HINDSIGHT_API_TENANT_API_KEY must be set}"
+      HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY}"
       # A dedicated worker container handles retain/consolidation jobs.
       HINDSIGHT_API_WORKER_ENABLED: "false"
     networks:
@@ -31,8 +31,8 @@ services:
     restart: unless-stopped
     environment:
       HINDSIGHT_API_DATABASE_URL: "postgresql://${POSTGRES_DB_USER}:${POSTGRES_DB_PASSWORD}@postgres:5432/hindsight"
-      HINDSIGHT_API_LLM_PROVIDER: "${HINDSIGHT_API_LLM_PROVIDER:-none}"
-      HINDSIGHT_API_LLM_API_KEY: "${HINDSIGHT_API_LLM_API_KEY:-}"
+      HINDSIGHT_API_LLM_PROVIDER: "${HINDSIGHT_API_LLM_PROVIDER}"
+      HINDSIGHT_API_LLM_API_KEY: "${HINDSIGHT_API_LLM_API_KEY}"
     networks:
       - hq-postgres
     depends_on:
@@ -44,7 +44,7 @@ services:
     expose:
       - "9999" # Dashboard UI
     environment:
-      HINDSIGHT_CP_ACCESS_KEY: "${HINDSIGHT_CP_ACCESS_KEY:-}"
+      HINDSIGHT_CP_ACCESS_KEY: "${HINDSIGHT_CP_ACCESS_KEY}"
       HINDSIGHT_CP_DATAPLANE_API_URL: "http://hindsight-api:8888"
     depends_on:
       - hindsight-api
