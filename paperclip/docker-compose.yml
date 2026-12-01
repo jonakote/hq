@@ -3,7 +3,7 @@ services:
     image: "ghcr.io/paperclipai/paperclip:latest"
     restart: unless-stopped
     environment:
-      DATABASE_URL: "postgres://${POSTGRES_DB_USER}:${POSTGRES_DB_PASSWORD}@postgres:5432/paperclip"
+      DATABASE_URL: "postgres://postgres:5432/paperclip"
       SERVE_UI: "true"
       # authenticated+private is the safe default: every page needs login,
       # and the instance is not reachable until fronted by the shared proxy.
