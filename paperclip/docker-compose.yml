@@ -10,7 +10,7 @@ services:
       PAPERCLIP_PORT: "1002"
       PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
       PAPERCLIP_DEPLOYMENT_EXPOSURE: "${PAPERCLIP_DEPLOYMENT_EXPOSURE}"
-      PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL"
+      PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL}"
       # Required — generate with: openssl rand -hex 32
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
       # Signs approval-gated tool actions; optional but recommended in prod.
