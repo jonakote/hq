@@ -39,8 +39,6 @@ services:
       PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:-admin}"
     volumes:
       - pgadmin-data:/var/lib/pgadmin
-    ports:
-      - "1002:80"
     depends_on:
       - postgres
     healthcheck:

@@ -6,8 +6,6 @@ services:
     image: "privatebin/pdo:stable"
     restart: unless-stopped
     read_only: true
-    ports:
-      - "1004:8080"
     tmpfs:
       - /tmp:nodev,noexec,mode=1777
       - /run:nodev,exec,mode=1777

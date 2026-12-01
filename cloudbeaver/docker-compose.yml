@@ -6,8 +6,6 @@ services:
     # paid and license-gated, Community is Apache 2.0 and covers our needs).
     image: "dbeaver/cloudbeaver:latest"
     restart: unless-stopped
-    expose:
-      - "1003:8978"
     volumes:
       # Server config, user accounts, and saved connections — CloudBeaver
       # keeps its own state here (not in the shared Postgres instance;
