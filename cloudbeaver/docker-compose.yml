@@ -17,13 +17,13 @@ services:
       - default
       - hq-postgres
     healthcheck:
-      # CloudBeaver is configured to serve HTTPS on 8978. Use bash's /dev/tcp
-      # with an OpenSSL TLS client to query its status endpoint and require HTTP 200.
+      # TLS terminates at Coolify's proxy; CloudBeaver itself listens on HTTP.
+      # Probe its local status endpoint over HTTP from inside the container.
       test:
         - CMD
         - bash
         - -c
-        - "printf 'GET /status HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' | openssl s_client -quiet -connect 127.0.0.1:8978 2>/dev/null | grep -q '^HTTP/1.[01] 200 '"
+        - "exec 3<>/dev/tcp/127.0.0.1/8978; printf 'GET /status HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; grep -q '^HTTP/1.[01] 200 ' <&3"
       interval: 15s
       timeout: 5s
       retries: 5
