@@ -17,7 +17,13 @@ services:
       - default
       - hq-postgres
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8978/"]
+      # This image has bash and grep but no wget/curl. Use bash's /dev/tcp
+      # to query CloudBeaver's built-in status endpoint and require HTTP 200.
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/8978; printf 'GET /status HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; grep -q '^HTTP/1.[01] 200 ' <&3"
       interval: 15s
       timeout: 5s
       retries: 5
