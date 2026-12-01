@@ -4,17 +4,17 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: "postgres://${POSTGRES_DB_USER}:${PAPERCLIP_DB_PASSWORD}@postgres:5432/paperclip"
-      PORT: "1002"
       SERVE_UI: "true"
       # authenticated+private is the safe default: every page needs login,
       # and the instance is not reachable until fronted by the shared proxy.
-      PAPERCLIP_DEPLOYMENT_MODE: "${PAPERCLIP_DEPLOYMENT_MODE:-authenticated}"
-      PAPERCLIP_DEPLOYMENT_EXPOSURE: "${PAPERCLIP_DEPLOYMENT_EXPOSURE:-private}"
-      PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL:-http://localhost:3100}"
+      PAPERCLIP_PORT: "1002"
+      PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "${PAPERCLIP_DEPLOYMENT_EXPOSURE}"
+      PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL"
       # Required — generate with: openssl rand -hex 32
-      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET:-}"
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
       # Signs approval-gated tool actions; optional but recommended in prod.
-      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: "${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET:-}"
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: "${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET}"
     volumes:
       - paperclip-data:/paperclip
     networks:
