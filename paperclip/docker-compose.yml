@@ -2,11 +2,9 @@ services:
   paperclip:
     image: "ghcr.io/paperclipai/paperclip:latest"
     restart: unless-stopped
-    expose:
-      - "3100"
     environment:
       DATABASE_URL: "postgres://${POSTGRES_DB_USER}:${PAPERCLIP_DB_PASSWORD}@postgres:5432/paperclip"
-      PORT: "3100"
+      PORT: "1002"
       SERVE_UI: "true"
       # authenticated+private is the safe default: every page needs login,
       # and the instance is not reachable until fronted by the shared proxy.
@@ -22,7 +20,7 @@ services:
     networks:
       - hq-postgres
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3100/api/health"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:1002/api/health"]
       interval: 15s
       timeout: 5s
       retries: 5
