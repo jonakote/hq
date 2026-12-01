@@ -9,7 +9,7 @@ services:
       # and the instance is not reachable until fronted by the shared proxy.
       PAPERCLIP_PORT: "1002"
       PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
-      PAPERCLIP_DEPLOYMENT_EXPOSURE: "${PAPERCLIP_DEPLOYMENT_EXPOSURE}"
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "public"
       PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL}"
       # Required — generate with: openssl rand -hex 32
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
