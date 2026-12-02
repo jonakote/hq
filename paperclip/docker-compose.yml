@@ -7,7 +7,6 @@ services:
       SERVE_UI: "true"
       # authenticated+private is the safe default: every page needs login,
       # and the instance is not reachable until fronted by the shared proxy.
-      PAPERCLIP_PORT: "1002"
       PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
       PAPERCLIP_DEPLOYMENT_EXPOSURE: "public"
       PAPERCLIP_PUBLIC_URL: "${PAPERCLIP_PUBLIC_URL}"
@@ -19,6 +18,8 @@ services:
       - paperclip-data:/paperclip
     networks:
       - hq-postgres
+    ports:
+      - "1002:3100"
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:1002/api/health"]
       interval: 15s
