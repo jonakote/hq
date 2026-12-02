@@ -21,7 +21,7 @@ services:
     ports:
       - "1002:3100"
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:1002/api/health"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3100/api/health"]
       interval: 15s
       timeout: 5s
       retries: 5
