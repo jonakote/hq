@@ -35,8 +35,36 @@ services:
       retries: 5
       start_period: 30s
 
+  # Sidecar: shares hermes's network namespace (network_mode below), so
+  # anything hermes binds to 0.0.0.0 (the Webapp on 9120) becomes directly
+  # reachable at this node's tailnet address — no proxying/tailscale-serve
+  # config needed. --ssh enables Tailscale SSH into this node itself.
+  tailscale:
+    image: tailscale/tailscale:latest
+    hostname: hermes
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: "${TS_AUTHKEY}"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_EXTRA_ARGS: "--ssh"
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    # Joins hermes's netns directly instead of its own network — required
+    # for the 0.0.0.0-bind-becomes-tailnet-reachable trick above. A service
+    # with network_mode set cannot also have its own `networks:` key.
+    network_mode: "service:hermes"
+    depends_on:
+      - hermes
+
 volumes:
   hermes-data:
+  tailscale-state:
 
 networks:
   hq-postgres:

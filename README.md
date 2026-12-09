@@ -79,6 +79,31 @@ shell history. The integration's default bank naming is harness-neutral, so
 Claude Code and Codex share memory for the same repository. Confirm it has
 written memories with `npx @vectorize-io/hindsight-coding-agents stats`.
 
+## Private tailnet access for Hermes
+
+`hermes/docker-compose.yml` also runs a `tailscale` sidecar sharing the
+`hermes` service's network namespace (`network_mode: service:hermes`).
+Because the Webapp is bound to `0.0.0.0:9120` inside that namespace, it's
+immediately reachable at this node's tailnet address — no `tailscale serve`
+proxy config needed, and no Coolify domain/public exposure required for
+this path.
+
+Setup:
+1. Generate an auth key in the Tailscale admin console (reusable, tagged —
+   e.g. `tag:hq`) and set `TS_AUTHKEY` in Coolify. Never commit it.
+2. Once the sidecar joins, the node appears in your tailnet as `hermes`
+   (MagicDNS: `hermes.<your-tailnet>.ts.net`). Reach the Webapp at
+   `http://hermes.<your-tailnet>.ts.net:9120` from any enrolled device.
+3. `TS_EXTRA_ARGS: --ssh` is set, so Tailscale SSH works straight into this
+   node too (`ssh user@hermes.<your-tailnet>.ts.net`), gated by your
+   tailnet's ACLs instead of distributed keys.
+
+To make your own workstations reachable the same way (so Hermes, or you,
+can SSH into them by tailnet name): run `tailscale up --ssh` on each one.
+No server-side config needed — Tailscale SSH authenticates via tailnet
+identity, not keys. Once enabled, address them the same way:
+`ssh user@<device-name>.<your-tailnet>.ts.net`.
+
 ## Compose conventions
 
 - `expose:`, never `ports:` — the external proxy handles host exposure.
