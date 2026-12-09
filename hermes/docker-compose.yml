@@ -41,11 +41,14 @@ services:
   # config needed. --ssh enables Tailscale SSH into this node itself.
   tailscale:
     image: tailscale/tailscale:latest
-    hostname: hermes
     restart: unless-stopped
     environment:
       TS_AUTHKEY: "${TS_AUTHKEY}"
       TS_STATE_DIR: /var/lib/tailscale
+      # Can't set Docker's own `hostname:` on a service using network_mode:
+      # service:X (owned by the container it attaches to) — TS_HOSTNAME
+      # controls the advertised tailnet node name independently.
+      TS_HOSTNAME: "hermes"
       TS_EXTRA_ARGS: "--ssh"
     volumes:
       - tailscale-state:/var/lib/tailscale
