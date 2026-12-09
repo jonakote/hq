@@ -1,6 +1,6 @@
 services:
   hermes:
-    image: nousresearch/hermes-agent:main
+    image: nousresearch/hermes-agent:latest
     command: [gateway, run]
     restart: unless-stopped
     volumes:
