@@ -9,6 +9,12 @@ services:
       HERMES_HOME: /opt/data
       # Legacy dashboard (port 9119) is retired — the Webapp (9120) is the
       # only UI now; HERMES_DASHBOARD/_HOST intentionally omitted.
+      # Nous Portal OAuth client ID for the Webapp sign-in gate (public
+      # PKCE client, no secret). Create one at portal.nousresearch.com/
+      # local-dashboards (format agent:{instance_id}), or leave unset and
+      # run `hermes webapp register --public-url https://<domain>` once —
+      # that writes the registration to the persistent volume instead.
+      HERMES_DASHBOARD_OAUTH_CLIENT_ID: "${HERMES_DASHBOARD_OAUTH_CLIENT_ID}"
       API_SERVER_ENABLED: "true"
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
