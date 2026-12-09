@@ -64,6 +64,15 @@ services:
     network_mode: "service:hermes"
     depends_on:
       - hermes
+    healthcheck:
+      # No official HEALTHCHECK ships with this image (tailscale/tailscale#12758) —
+      # `tailscale status` exits non-zero when not logged in/connected, the
+      # community-standard liveness check for this image.
+      test: ["CMD", "tailscale", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
 volumes:
   hermes-data:
