@@ -22,7 +22,7 @@ services:
       - "1001:5432"
     networks:
       default:
-      # Shared network other stacks (paperclip/, hindsight/, privatebin/)
+      # Shared network other stacks (hindsight/, privatebin/)
       # join to reach this instance by hostname "postgres". Explicitly
       # named so it isn't prefixed with this project's name.
       hq-postgres:

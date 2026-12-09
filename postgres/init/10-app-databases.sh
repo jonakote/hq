@@ -19,9 +19,6 @@ set -euo pipefail
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   DO \$\$
   BEGIN
-    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'paperclip') THEN
-      CREATE ROLE paperclip WITH LOGIN PASSWORD '${PAPERCLIP_DB_PASSWORD:-paperclip}';
-    END IF;
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'hindsight') THEN
       CREATE ROLE hindsight WITH LOGIN PASSWORD '${HINDSIGHT_DB_PASSWORD:-hindsight}';
     END IF;
@@ -32,7 +29,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   \$\$;
 EOSQL
 
-for db in paperclip hindsight privatebin; do
+for db in hindsight privatebin; do
   exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
     "SELECT 1 FROM pg_database WHERE datname = '${db}'")
   if [ "$exists" != "1" ]; then

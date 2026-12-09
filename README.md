@@ -13,7 +13,6 @@ the host/Portainer level.
 | `grafana/` | Grafana + Loki | Dashboards and log aggregation. |
 | `postgres/` | Postgres + pgAdmin | **Shared** database instance — see below. |
 | `jenkins/` | Jenkins agent installer | Cross-platform agent/node setup scripts (not a compose stack). |
-| `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Orchestrates a team of AI agents running tasks for a company (org chart, budgets, approvals). |
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `rustdesk/` | [RustDesk Server](https://github.com/rustdesk/rustdesk-server) | Self-hosted ID/rendezvous (hbbs) + relay (hbbr) server for RustDesk remote desktop clients. Uses `ports:` instead of `expose:` — see its compose file comment. |
@@ -22,7 +21,7 @@ the host/Portainer level.
 
 `postgres/` is the one shared database instance every other multi-container
 tool connects to, rather than each running its own embedded Postgres.
-`paperclip/`, `hindsight/`, and `privatebin/` all join its `hq-postgres`
+`hindsight/` and `privatebin/` all join its `hq-postgres`
 external Docker network and connect to it by the hostname `postgres`, using
 a dedicated role + database each (provisioned by
 `postgres/init/10-app-databases.sh` — see that file for what to run by hand
