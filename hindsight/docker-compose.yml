@@ -46,6 +46,14 @@ services:
       - hq-postgres
     depends_on:
       - hindsight-api
+    healthcheck:
+      # No HTTP server here — this is a background poller, not a request
+      # service. Confirm the worker process is still alive.
+      test: ["CMD", "pgrep", "-f", "hindsight-worker"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   hindsight-control-plane:
     image: "ghcr.io/vectorize-io/hindsight-control-plane:latest"
