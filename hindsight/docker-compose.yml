@@ -15,7 +15,11 @@ services:
       HINDSIGHT_API_LLM_MODEL: "${HINDSIGHT_API_LLM_MODEL}"
       # Required — bearer token every REST/MCP request must present.
       HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY}"
-      # A dedicated worker container handles retain/consolidation jobs.
+      # A dedicated worker container handles retain/consolidation jobs, but
+      # this service also runs its own background workers (WORKER_ENABLED
+      # below) — give those a stable id too, or they default to the
+      # container hostname and orphan in-flight tasks on every redeploy.
+      HINDSIGHT_API_WORKER_ID: "hindsight-api"
       HINDSIGHT_API_WORKER_ENABLED: "true"
     networks:
       - hq-postgres
@@ -50,6 +54,10 @@ services:
     environment:
       HINDSIGHT_CP_ACCESS_KEY: "${HINDSIGHT_CP_ACCESS_KEY}"
       HINDSIGHT_CP_DATAPLANE_API_URL: "http://hindsight-api:8888"
+      # Bearer token the Control Plane sends to the API — required now that
+      # hindsight-api enforces HINDSIGHT_API_TENANT_API_KEY; without this the
+      # CP can't authenticate and shows unhealthy.
+      HINDSIGHT_CP_DATAPLANE_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY}"
     depends_on:
       - hindsight-api
     healthcheck:
