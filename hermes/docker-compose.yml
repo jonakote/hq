@@ -1,19 +1,30 @@
 services:
   # One-shot: sets webapp.* in config.yaml on the shared volume before
   # hermes starts (idempotent, safe on every deploy). No env var exists
-  # for these keys — see webapp-init.sh for why.
+  # for these keys (and a known ${VAR}-expanded-port bug — see
+  # NousResearch/hermes-agent#160418 — rules out YAML interpolation).
   hermes-webapp-init:
     image: nousresearch/hermes-agent:latest
-    # /init is reserved by this image's s6-overlay init system (a file,
-    # not a directory) — bind-mounting to /init/webapp-init.sh conflicts
-    # with it. Use an unrelated path instead.
-    entrypoint: ["/bin/sh", "/hq-init/webapp-init.sh"]
+    # Inline, not a bind-mounted script — Coolify's artifact sync has
+    # twice left a stale/empty webapp-init.sh on the host (once as an
+    # auto-created directory, once as a 0-byte file never refreshed by
+    # later deploys). Inlining into `command:` means Coolify only has to
+    # sync this compose file itself, which it reliably does.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        hermes config set webapp.enabled true
+        hermes config set webapp.host 0.0.0.0
+        hermes config set webapp.port 9120
+        if [ -n "$${HERMES_WEBAPP_PUBLIC_URL:-}" ]; then
+          hermes config set webapp.public_url "$$HERMES_WEBAPP_PUBLIC_URL"
+        fi
     environment:
       HERMES_HOME: /opt/data
       HERMES_WEBAPP_PUBLIC_URL: "${SERVICE_URL_HERMES}"
     volumes:
       - hermes-data:/opt/data
-      - ./webapp-init.sh:/hq-init/webapp-init.sh:ro
     restart: "no"
 
   hermes:
