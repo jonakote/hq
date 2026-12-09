@@ -24,9 +24,10 @@ services:
     networks:
       - hq-postgres
     healthcheck:
-      # /health/live performs no DB access (liveness only) — see
+      # No wget/curl in this image — only the Python venv. /health/live
+      # performs no DB access (liveness only) — see
       # https://hindsight.vectorize.io/developer/monitoring
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8888/health/live"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/health/live', timeout=5)"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -61,7 +62,9 @@ services:
     depends_on:
       - hindsight-api
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9999/"]
+      # "localhost" resolves to ::1 here and the Node server only binds
+      # IPv4 — use 127.0.0.1 explicitly or every probe gets refused.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:9999/"]
       interval: 15s
       timeout: 5s
       retries: 5
