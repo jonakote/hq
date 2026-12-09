@@ -15,7 +15,6 @@ the host/Portainer level.
 | `jenkins/` | Jenkins agent installer | Cross-platform agent/node setup scripts (not a compose stack). |
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
-| `rustdesk/` | [RustDesk Server](https://github.com/rustdesk/rustdesk-server) | Self-hosted ID/rendezvous (hbbs) + relay (hbbr) server for RustDesk remote desktop clients. Uses `ports:` instead of `expose:` — see its compose file comment. |
 
 ## Shared Postgres
 
