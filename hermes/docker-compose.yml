@@ -25,6 +25,7 @@ services:
       - hq-postgres
     expose:
       - "9119"
+      - "9120"
       - "8642"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8642/health || exit 1"]
