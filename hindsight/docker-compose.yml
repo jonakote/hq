@@ -6,7 +6,6 @@ services:
       - "8888"
     environment:
       # Coolify routes external clients (Claude Code, Codex, etc.) here.
-      SERVICE_FQDN_HINDSIGHT_API_8888: ""
       HINDSIGHT_API_TENANT_EXTENSION: "hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension"
       HINDSIGHT_API_DATABASE_URL: "postgresql://${POSTGRES_DB_USER}:${POSTGRES_DB_PASSWORD}@postgres:5432/hindsight"
       # "none" runs Hindsight as a semantic-only store on bundled local
@@ -45,7 +44,7 @@ services:
     image: "ghcr.io/vectorize-io/hindsight-control-plane:latest"
     restart: unless-stopped
     expose:
-      - "9999" # Dashboard UI
+      - "9999"
     environment:
       HINDSIGHT_CP_ACCESS_KEY: "${HINDSIGHT_CP_ACCESS_KEY}"
       HINDSIGHT_CP_DATAPLANE_API_URL: "http://hindsight-api:8888"

@@ -18,8 +18,8 @@ services:
       # Per-app role+database provisioning — see init/README.md. Only runs
       # on a brand-new, empty postgres-data volume (Postgres convention).
       - ./init:/docker-entrypoint-initdb.d:ro
-    ports:
-      - "1001:5432"
+    expose:
+      - "5432"
     networks:
       default:
       # Shared network other stacks (hindsight/, privatebin/)
@@ -39,6 +39,8 @@ services:
       PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:-admin}"
     volumes:
       - pgadmin-data:/var/lib/pgadmin
+    expose:
+      - "80"
     depends_on:
       - postgres
     healthcheck:
