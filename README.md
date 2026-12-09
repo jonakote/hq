@@ -79,6 +79,24 @@ shell history. The integration's default bank naming is harness-neutral, so
 Claude Code and Codex share memory for the same repository. Confirm it has
 written memories with `npx @vectorize-io/hindsight-coding-agents stats`.
 
+## Hermes Webapp
+
+`hermes/docker-compose.yml` runs a `hermes-webapp-init` one-shot service
+before `hermes` starts (`depends_on: condition: service_completed_successfully`).
+It sets `webapp.enabled`/`host`/`port` in `config.yaml` on the shared volume
+via `webapp-init.sh` — there's no env var for these keys (and a known bug
+with `${VAR}`-expanded ports — NousResearch/hermes-agent#160418 — rules out
+writing them as YAML interpolation anyway), so this runs on every deploy
+instead, idempotently, rather than needing a manual `docker exec` each time
+the volume is fresh (e.g. after deleting and redeploying the container).
+
+Set `HERMES_WEBAPP_PUBLIC_URL` in Coolify to the HTTPS domain routed to
+port 9120 — the init script applies it to `webapp.public_url` if non-empty.
+Set `HERMES_DASHBOARD_OAUTH_CLIENT_ID` too (create one at
+portal.nousresearch.com/local-dashboards, format `agent:{instance_id}`) so
+Nous Portal OAuth is the Webapp's sign-in provider — no `HERMES_DASHBOARD_
+BASIC_AUTH_*` vars are set, so the password provider never activates.
+
 ## Private tailnet access for Hermes
 
 `hermes/docker-compose.yml` also runs a `tailscale` sidecar sharing the

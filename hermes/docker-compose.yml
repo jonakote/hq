@@ -1,8 +1,25 @@
 services:
+  # One-shot: sets webapp.* in config.yaml on the shared volume before
+  # hermes starts (idempotent, safe on every deploy). No env var exists
+  # for these keys — see webapp-init.sh for why.
+  hermes-webapp-init:
+    image: nousresearch/hermes-agent:latest
+    entrypoint: ["/bin/sh", "/init/webapp-init.sh"]
+    environment:
+      HERMES_HOME: /opt/data
+      HERMES_WEBAPP_PUBLIC_URL: "${HERMES_WEBAPP_PUBLIC_URL}"
+    volumes:
+      - hermes-data:/opt/data
+      - ./webapp-init.sh:/init/webapp-init.sh:ro
+    restart: "no"
+
   hermes:
     image: nousresearch/hermes-agent:latest
     command: [gateway, run]
     restart: unless-stopped
+    depends_on:
+      hermes-webapp-init:
+        condition: service_completed_successfully
     volumes:
       - hermes-data:/opt/data
     environment:
@@ -11,9 +28,7 @@ services:
       # only UI now; HERMES_DASHBOARD/_HOST intentionally omitted.
       # Nous Portal OAuth client ID for the Webapp sign-in gate (public
       # PKCE client, no secret). Create one at portal.nousresearch.com/
-      # local-dashboards (format agent:{instance_id}), or leave unset and
-      # run `hermes webapp register --public-url https://<domain>` once —
-      # that writes the registration to the persistent volume instead.
+      # local-dashboards (format agent:{instance_id}).
       HERMES_DASHBOARD_OAUTH_CLIENT_ID: "${HERMES_DASHBOARD_OAUTH_CLIENT_ID}"
       API_SERVER_ENABLED: "true"
       API_SERVER_HOST: 0.0.0.0
