@@ -3,9 +3,6 @@ services:
     image: nousresearch/hermes-agent:latest
     command: [gateway, run]
     restart: unless-stopped
-    expose:
-      - "8642"
-      - "9119"
     volumes:
       - hermes-data:/opt/data
     environment:
@@ -20,6 +17,12 @@ services:
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
       API_SERVER_CORS_ORIGINS: "*"
+      HINDSIGHT_MODE: "local_external"
+      HINDSIGHT_API_URL: "http://hindsight-api:8888"
+      HINDSIGHT_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY}"
+      HINDSIGHT_RETAIN_SOURCE: "hermes"
+    networks:
+      - hq-postgres
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8642/health || exit 1"]
       interval: 10s
@@ -29,3 +32,7 @@ services:
 
 volumes:
   hermes-data:
+
+networks:
+  hq-postgres:
+    external: true

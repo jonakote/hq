@@ -5,7 +5,10 @@ services:
     expose:
       - "8888"
     environment:
-      HINDSIGHT_API_DATABASE_URL: "postgresql://${POSTGRES_DB_PASSWORD}:${POSTGRES_DB_PASSWORD}@postgres:5432/hindsight"
+      # Coolify routes external clients (Claude Code, Codex, etc.) here.
+      SERVICE_FQDN_HINDSIGHT_API_8888: ""
+      HINDSIGHT_API_TENANT_EXTENSION: "hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension"
+      HINDSIGHT_API_DATABASE_URL: "postgresql://${POSTGRES_DB_USER}:${POSTGRES_DB_PASSWORD}@postgres:5432/hindsight"
       # "none" runs Hindsight as a semantic-only store on bundled local
       # models. Set a provider + key below to enable fact extraction/reflect.
       HINDSIGHT_API_LLM_PROVIDER: "${HINDSIGHT_API_LLM_PROVIDER}"
@@ -13,7 +16,7 @@ services:
       # Required — bearer token every REST/MCP request must present.
       HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY}"
       # A dedicated worker container handles retain/consolidation jobs.
-      HINDSIGHT_API_WORKER_ENABLED: "false"
+      HINDSIGHT_API_WORKER_ENABLED: "true"
     networks:
       - hq-postgres
     healthcheck:

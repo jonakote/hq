@@ -35,6 +35,51 @@ To add a new multi-container tool, follow this pattern rather than giving it
 its own embedded database: join `hq-postgres`, add its role/db to
 `postgres/init/10-app-databases.sh`, and connect via hostname `postgres`.
 
+## Shared memory across agents
+
+Hindsight stores durable memories in the shared Postgres database. The API
+now requires its configured tenant bearer key and is exposed through Coolify
+on port 8888; set the service's generated `SERVICE_FQDN_HINDSIGHT_API_8888`
+domain in Coolify. Keep `HINDSIGHT_API_TENANT_API_KEY` identical in the
+Hindsight and Hermes deployments. Hermes reaches the API internally at
+`http://hindsight-api:8888` over `hq-postgres`; the API key is passed through
+the Hermes deployment environment, not committed here.
+
+Memory is shared per repository across coding agents (the Hindsight coding
+agent integration defaults to `coding-agent::<git-repository>`), rather than
+mixing unrelated repositories into one bank. For Hermes, after the Hindsight
+stack is deployed, open a shell in the Hermes container and run
+`hermes plugins install hindsight`, then `hermes memory setup` and select
+Hindsight with Local External. Ensure `$HERMES_HOME/hindsight/config.json`
+contains these non-secret settings (the API URL/key are injected by Compose):
+
+```json
+{
+  "mode": "local_external",
+  "api_url": "http://hindsight-api:8888",
+  "bank_id_template": "coding-agent::{project}",
+  "retain_source": "hermes"
+}
+```
+
+The template makes Hermes use the same bank as other coding agents while
+working in that repository. Outside a repository Hermes uses its fallback
+bank. Restart/redeploy the Hermes gateway after setup and confirm with
+`hermes memory status`.
+
+On the host where Claude Code, Codex CLI, or another supported coding agent
+runs, install Hindsight's native hooks/MCP integration for detected clients:
+
+```sh
+npx @vectorize-io/hindsight-coding-agents install all --server self-hosted --api-url https://<hindsight-coolify-domain>
+```
+
+Configure the API token locally as `HINDSIGHT_API_TOKEN` or in
+`~/.hindsight/coding-agent.json` (`apiToken`); never put it in this repo or in
+shell history. The integration's default bank naming is harness-neutral, so
+Claude Code and Codex share memory for the same repository. Confirm it has
+written memories with `npx @vectorize-io/hindsight-coding-agents stats`.
+
 ## Compose conventions
 
 - `expose:`, never `ports:` — the external proxy handles host exposure.
