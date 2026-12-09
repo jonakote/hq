@@ -4,13 +4,16 @@ services:
   # for these keys — see webapp-init.sh for why.
   hermes-webapp-init:
     image: nousresearch/hermes-agent:latest
-    entrypoint: ["/bin/sh", "/init/webapp-init.sh"]
+    # /init is reserved by this image's s6-overlay init system (a file,
+    # not a directory) — bind-mounting to /init/webapp-init.sh conflicts
+    # with it. Use an unrelated path instead.
+    entrypoint: ["/bin/sh", "/hq-init/webapp-init.sh"]
     environment:
       HERMES_HOME: /opt/data
       HERMES_WEBAPP_PUBLIC_URL: "${SERVICE_FQDN_HERMES}"
     volumes:
       - hermes-data:/opt/data
-      - ./webapp-init.sh:/init/webapp-init.sh:ro
+      - ./webapp-init.sh:/hq-init/webapp-init.sh:ro
     restart: "no"
 
   hermes:
