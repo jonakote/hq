@@ -7,7 +7,7 @@ services:
     entrypoint: ["/bin/sh", "/init/webapp-init.sh"]
     environment:
       HERMES_HOME: /opt/data
-      HERMES_WEBAPP_PUBLIC_URL: "${HERMES_WEBAPP_PUBLIC_URL}"
+      HERMES_WEBAPP_PUBLIC_URL: "${SERVICE_FQDN_HERMES}"
     volumes:
       - hermes-data:/opt/data
       - ./webapp-init.sh:/init/webapp-init.sh:ro
