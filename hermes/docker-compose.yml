@@ -7,11 +7,8 @@ services:
       - hermes-data:/opt/data
     environment:
       HERMES_HOME: /opt/data
-      HERMES_DASHBOARD: "1"
-      HERMES_DASHBOARD_HOST: 0.0.0.0
-      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: "${HERMES_DASHBOARD_BASIC_AUTH_USERNAME}"
-      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: "${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}"
-      HERMES_DASHBOARD_BASIC_AUTH_SECRET: "${HERMES_DASHBOARD_BASIC_AUTH_SECRET}"
+      # Legacy dashboard (port 9119) is retired — the Webapp (9120) is the
+      # only UI now; HERMES_DASHBOARD/_HOST intentionally omitted.
       API_SERVER_ENABLED: "true"
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
