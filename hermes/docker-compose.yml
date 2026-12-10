@@ -79,6 +79,13 @@ services:
       # controls the advertised tailnet node name independently.
       TS_HOSTNAME: "hermes"
       TS_EXTRA_ARGS: "--ssh"
+      # Tailscale's Docker image defaults to userspace networking (no real
+      # tailscale0 interface, no kernel route for 100.64.0.0/10) unless this
+      # is explicitly disabled — even with NET_ADMIN/NET_RAW and /dev/net/tun
+      # already granted below. Without it, other containers sharing this
+      # netns (hermes) cannot reach tailnet IPs; only tailscaled's own CLI/
+      # localapi calls (status, ping) work, which is misleading when probing.
+      TS_USERSPACE: "false"
     volumes:
       - tailscale-state:/var/lib/tailscale
       - /dev/net/tun:/dev/net/tun
