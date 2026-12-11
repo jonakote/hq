@@ -48,10 +48,6 @@ services:
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
       API_SERVER_CORS_ORIGINS: "*"
-      HINDSIGHT_MODE: "local_external"
-      HINDSIGHT_API_URL: "http://hindsight-api:8888"
-      HINDSIGHT_API_KEY: "${HINDSIGHT_API_TENANT_API_KEY}"
-      HINDSIGHT_RETAIN_SOURCE: "hermes"
     networks:
       - hq-postgres
     expose:
