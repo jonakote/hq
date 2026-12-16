@@ -30,10 +30,6 @@ services:
       # Shared Postgres instance (see ../postgres/), not Paperclip's own
       # embedded db: service from its upstream compose files.
       DATABASE_URL: "postgres://${PAPERCLIP_DB_USER}:${PAPERCLIP_DB_PASSWORD}@postgres:5432/paperclip"
-      # Optional local-adapter API keys (claude_local/codex_local/
-      # gemini_local/opencode_local) — the image pre-installs those CLIs;
-      # without a key the adapter just reports missing prerequisites.
-      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
     volumes:
       # Embedded-db bind mount isn't used (DATABASE_URL points at the
       # shared Postgres above), but /paperclip still holds uploaded
