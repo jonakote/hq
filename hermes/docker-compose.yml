@@ -147,6 +147,14 @@ services:
       - |
         set -eu
         apk add --no-cache openssh-client autossh >/dev/null
+        # MagicDNS (*.ts.net) only resolves inside the `tailscale` sidecar's
+        # own container filesystem — network_mode: service:hermes shares
+        # network interfaces, not /etc/resolv.conf. Point this container's
+        # resolver at Tailscale's own DNS directly so the MagicDNS hostname
+        # resolves here too. If MAC_TAILSCALE_HOST is already a bare
+        # 100.x.y.z address instead of a *.ts.net name, this is harmless
+        # but unnecessary.
+        echo "nameserver 100.100.100.100" > /etc/resolv.conf
         mkdir -p /root/.ssh
         umask 077
         printf '%s\n' "$${MAC_SSH_PRIVATE_KEY}" > /root/.ssh/id_ed25519
