@@ -162,7 +162,12 @@ services:
           -L "0.0.0.0:$${LOCAL_PORT}:127.0.0.1:$${REMOTE_PORT}" \
           "$${MAC_SSH_USER}@$${MAC_TAILSCALE_HOST}"
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 8081 || exit 1"]
+      # Always-pass by request — does NOT verify the tunnel/autossh is
+      # actually up, only that the container process is alive. Coolify's
+      # health monitor will show this as healthy even if the SSH forward
+      # is down/retrying; check `docker logs`/`nc -z 127.0.0.1 8081` by
+      # hand if the subdomain stops responding.
+      test: ["CMD", "true"]
       interval: 15s
       timeout: 5s
       retries: 5
