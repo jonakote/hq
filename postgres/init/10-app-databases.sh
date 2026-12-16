@@ -25,11 +25,14 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'privatebin') THEN
       CREATE ROLE privatebin WITH LOGIN PASSWORD '${PRIVATEBIN_DB_PASSWORD:-privatebin}';
     END IF;
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'paperclip') THEN
+      CREATE ROLE paperclip WITH LOGIN PASSWORD '${PAPERCLIP_DB_PASSWORD:-paperclip}';
+    END IF;
   END
   \$\$;
 EOSQL
 
-for db in hindsight privatebin; do
+for db in hindsight privatebin paperclip; do
   exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
     "SELECT 1 FROM pg_database WHERE datname = '${db}'")
   if [ "$exists" != "1" ]; then

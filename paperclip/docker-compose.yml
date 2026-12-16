@@ -1,0 +1,64 @@
+services:
+  paperclip:
+    # Self-hosted plain tag (not -cloud; that variant is for managed/cloud
+    # deployments and bundles sandbox-provider plugins we don't need).
+    # https://docs.paperclip.ing/reference/deploy/docker/
+    image: "ghcr.io/paperclipai/paperclip:latest"
+    restart: unless-stopped
+    # Matches Paperclip's own compose files: running agents need time to
+    # settle and clean up on stop, same rationale as this repo's other
+    # agent-adjacent services.
+    stop_grace_period: 90s
+    expose:
+      - "3100"
+    environment:
+      PORT: "3100"
+      HOST: "0.0.0.0"
+      SERVE_UI: "true"
+      PAPERCLIP_HOME: "/paperclip"
+      PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: "publoc"
+      # FQDN-only vars silently produce a schemeless value; PUBLIC_URL needs
+      # the full https://... form, so use the URL variant Coolify generates.
+      PAPERCLIP_PUBLIC_URL: "${SERVICE_URL_PAPERCLIP}"
+      # Required; container exits at startup without it.
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
+      # Signs approval-gated tool actions; app still starts without it, but
+      # can't issue signed approvals until it's set. Keep stable across
+      # restarts once set, same as BETTER_AUTH_SECRET.
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: "${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET}"
+      # Shared Postgres instance (see ../postgres/), not Paperclip's own
+      # embedded db: service from its upstream compose files.
+      DATABASE_URL: "postgres://${PAPERCLIP_DB_PASSWORD}:${PAPERCLIP_DB_PASSWORD}@postgres:5432/paperclip"
+      # Optional local-adapter API keys (claude_local/codex_local/
+      # gemini_local/opencode_local) — the image pre-installs those CLIs;
+      # without a key the adapter just reports missing prerequisites.
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+    volumes:
+      # Embedded-db bind mount isn't used (DATABASE_URL points at the
+      # shared Postgres above), but /paperclip still holds uploaded
+      # assets, the local secrets key, and agent workspace data.
+      - paperclip-data:/paperclip
+    networks:
+      # postgres/ is a separate Compose project — can't depends_on across
+      # projects, only join the shared network (see privatebin/, same
+      # pattern). Bring postgres/ up first so the role/db exist.
+      - hq-postgres
+    healthcheck:
+      # Confirmed wget present in ghcr.io/paperclipai/paperclip:latest via
+      # a throwaway container probe (also has curl/python3/node).
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3100/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  # Owned by ../postgres/docker-compose.yml; this stack only joins it.
+  # Bring postgres/ up first (or at least once) so the role/db from its
+  # init script exist before paperclip tries to connect.
+  hq-postgres:
+    external: true
+
+volumes:
+  paperclip-data:
