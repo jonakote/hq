@@ -29,7 +29,7 @@ services:
       PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: "${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET}"
       # Shared Postgres instance (see ../postgres/), not Paperclip's own
       # embedded db: service from its upstream compose files.
-      DATABASE_URL: "postgres://${PAPERCLIP_DB_PASSWORD}:${PAPERCLIP_DB_PASSWORD}@postgres:5432/paperclip"
+      DATABASE_URL: "postgres://${PAPERCLIP_DB_USER}:${PAPERCLIP_DB_PASSWORD}@postgres:5432/paperclip"
       # Optional local-adapter API keys (claude_local/codex_local/
       # gemini_local/opencode_local) — the image pre-installs those CLIs;
       # without a key the adapter just reports missing prerequisites.
