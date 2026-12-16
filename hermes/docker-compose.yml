@@ -141,8 +141,7 @@ services:
       # Port the target app listens on, on the Mac itself (127.0.0.1 from
       # the Mac's own perspective, reached over the tunnel's remote end).
       REMOTE_PORT: "${MAC_TUNNEL_REMOTE_PORT}"
-    expose:
-      - "8081"
+      SERVICE_FQDN_MAC_SSH_TUNNEL_8081: ""
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
