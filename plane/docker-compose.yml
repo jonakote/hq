@@ -242,7 +242,7 @@ services:
       - logs_migrator:/code/plane/logs
     environment:
       DEBUG: "0"
-      SECRET_KEY: "${SECRET_KEY}"
+      SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
       USE_MINIO: "1"
       DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
