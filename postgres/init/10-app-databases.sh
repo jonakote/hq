@@ -26,7 +26,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
       CREATE ROLE privatebin WITH LOGIN PASSWORD '${PRIVATEBIN_DB_PASSWORD:-privatebin}';
     END IF;
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'plane') THEN
-      CREATE ROLE plane WITH LOGIN PASSWORD '${PLANE_DB_PASSWORD:-plane}';
+      CREATE ROLE plane WITH LOGIN PASSWORD '${PLANE_DB_PASSWORD}';
     END IF;
   END
   \$\$;
