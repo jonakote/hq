@@ -21,20 +21,10 @@ services:
   # One-shot: RustFS's runtime user is uid/gid 10001 (not root), so the
   # named volume must be owned by it before the server starts, same
   # pattern as upstream RustFS's own docker-compose.yml.
-  rustfs-init:
-    image: alpine
-    user: root
-    volumes:
-      - rustfs-data:/data
-    command: ["sh", "-c", "chown -R 10001:10001 /data"]
-    restart: "no"
 
   rustfs:
     image: rustfs/rustfs:latest
     restart: unless-stopped
-    depends_on:
-      rustfs-init:
-        condition: service_completed_successfully
     environment:
       RUSTFS_VOLUMES: "/data"
       RUSTFS_ADDRESS: "0.0.0.0:9000"
@@ -58,34 +48,7 @@ services:
       retries: 5
       start_period: 30s
 
-  # One-shot: creates each consuming app's bucket if missing, via the S3
-  # API itself (mc is a generic S3 client — this isn't MinIO-specific and
-  # works against any S3-compatible server, including RustFS). Add a line
-  # here whenever a new app needs its own bucket — mirrors
-  # postgres/init/10-app-databases.sh's per-app provisioning loop, but
-  # inlined into `command:` instead of a bind-mounted script: Coolify has
-  # been observed not reliably re-syncing a second bind-mounted file on
-  # redeploy (see hq-platform skill notes), so avoid that entirely here.
-  rustfs-bucket-init:
-    image: minio/mc:latest
-    restart: "no"
-    depends_on:
-      rustfs:
-        condition: service_healthy
-    environment:
-      RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
-      RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
-    networks:
-      - hq-rustfs
-    entrypoint: ["sh", "-c"]
-    command:
-      - |
-        mc alias set local http://rustfs:9000 "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY" &&
-        mc mb --ignore-existing local/uploads
-
 networks:
-  # Named (not external) here — this stack owns it. Consumers (plane/)
-  # declare it `external: true` to join, same as hq-postgres.
   hq-rustfs:
     name: hq-rustfs
 
