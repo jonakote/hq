@@ -17,6 +17,7 @@ the host/Portainer level.
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Open-source self-hosted AI agent management/orchestration platform. |
 | `plane/` | [Plane](https://github.com/makeplane/plane) | Plane Community Edition — open-source project/issue tracking. |
+| `rustfs/` | [RustFS](https://github.com/rustfs/rustfs) | **Shared** S3-compatible object storage — see below. |
 
 ## Shared Postgres
 
@@ -35,6 +36,24 @@ them to join it.
 To add a new multi-container tool, follow this pattern rather than giving it
 its own embedded database: join `hq-postgres`, add its role/db to
 `postgres/init/10-app-databases.sh`, and connect via hostname `postgres`.
+
+## Shared RustFS
+
+`rustfs/` is the one shared S3-compatible object storage instance for tools
+that need it, mirroring the Postgres pattern above. `plane/` joins its
+`hq-rustfs` external Docker network and reaches it by the hostname `rustfs`.
+Unlike Postgres, RustFS's S3 API has a single root identity rather than
+per-app IAM roles, so every consuming app reuses the same root
+`RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` — set identical values in both the
+`rustfs/` Coolify resource and each consumer's, the same way
+`HINDSIGHT_API_TENANT_API_KEY` is kept identical across the Hindsight and
+Hermes deployments below. Each consuming app still gets its own bucket,
+created on first boot by `rustfs/docker-compose.yml`'s `rustfs-bucket-init`
+one-shot service — add a line there for a new app's bucket, the same way
+`postgres/init/10-app-databases.sh` provisions a role/db per app.
+
+**Bring `rustfs/` up first** (or at least once) before any of the above —
+the `hq-rustfs` network has to exist for them to join it.
 
 ## Shared memory across agents
 

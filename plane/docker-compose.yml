@@ -10,15 +10,17 @@
 #   - plane-db dropped; api/worker/beat-worker/migrator join the shared
 #     `hq-postgres` instance instead (role/db "plane" — see
 #     postgres/init/10-app-databases.sh). Bring postgres/ up first.
-#   - plane-redis (Valkey), plane-mq (RabbitMQ) and rustfs (S3-compatible
-#     object storage) stay as this stack's own containers — they aren't
-#     shared infra in this repo, matching the hindsight/privatebin pattern of
-#     only Postgres being centralized.
-#   - Object storage is RustFS (https://github.com/rustfs/rustfs, S3-API-
-#     compatible, Rust/Apache-2.0) instead of upstream Plane's bundled
-#     MinIO-replacement fork. A one-shot `rustfs-init` container chowns the
-#     named data volume to uid/gid 10001 before `rustfs` starts — RustFS's
-#     documented requirement, since its runtime user isn't root.
+#   - plane-redis (Valkey) and plane-mq (RabbitMQ) stay as this stack's own
+#     containers — they aren't shared infra in this repo, matching the
+#     hindsight/privatebin pattern of only Postgres (and now object storage)
+#     being centralized.
+#   - Object storage is the shared `rustfs/` service at the top level of this
+#     repo (https://github.com/rustfs/rustfs, S3-API-compatible, Rust/
+#     Apache-2.0), not an embedded container here — this stack joins its
+#     `hq-rustfs` external network and reuses its root RUSTFS_ACCESS_KEY/
+#     RUSTFS_SECRET_KEY (same values must be set in both the rustfs/ and
+#     plane/ Coolify resources). Bring rustfs/ up first (creates the
+#     "uploads" bucket on first boot — see rustfs/docker-compose.yml).
 #   - Upstream's `proxy` service (bundled Caddy-based nginx-equivalent that
 #     fans out to web/api/space/admin/live) is kept, but its own ACME/TLS
 #     config is unused: Coolify's managed Traefik terminates TLS and forwards
@@ -36,7 +38,7 @@
 
 services:
   web:
-    image: makeplane/plane-frontend:${APP_RELEASE:-stable}
+    image: makeplane/plane-frontend:latest
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY_80}"
@@ -53,7 +55,7 @@ services:
       start_period: 30s
 
   space:
-    image: makeplane/plane-space:${APP_RELEASE:-stable}
+    image: makeplane/plane-space:latest
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY_80}"
@@ -71,7 +73,7 @@ services:
       start_period: 30s
 
   admin:
-    image: makeplane/plane-admin:${APP_RELEASE:-stable}
+    image: makeplane/plane-admin:latest
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY_80}"
@@ -88,7 +90,7 @@ services:
       start_period: 30s
 
   live:
-    image: makeplane/plane-live:${APP_RELEASE:-stable}
+    image: makeplane/plane-live:latest
     restart: unless-stopped
     stop_grace_period: 30s
     environment:
@@ -108,7 +110,7 @@ services:
       start_period: 30s
 
   api:
-    image: makeplane/plane-backend:${APP_RELEASE:-stable}
+    image: makeplane/plane-backend:latest
     command: ./bin/docker-entrypoint-api.sh
     restart: unless-stopped
     volumes:
@@ -116,29 +118,30 @@ services:
     environment:
       WEB_URL: "${SERVICE_URL_PROXY_80}"
       CORS_ALLOWED_ORIGINS: "${SERVICE_URL_PROXY_80}"
-      DEBUG: "${DEBUG:-0}"
+      DEBUG: "0"
       GUNICORN_WORKERS: "${GUNICORN_WORKERS:-1}"
       SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AMQP_URL: "amqp://plane:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
+      AMQP_URL: "amqp://${PLANE_RABBITMQ_USER}:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
       AWS_REGION: "${AWS_REGION:-}"
-      AWS_ACCESS_KEY_ID: "${PLANE_S3_ACCESS_KEY}"
-      AWS_SECRET_ACCESS_KEY: "${PLANE_S3_SECRET_KEY}"
+      AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
+      AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
       MINIO_ENDPOINT_SSL: "0"
-      API_KEY_RATE_LIMIT: "${API_KEY_RATE_LIMIT:-60/minute}"
-      AUTHENTICATION_RATE_LIMIT: "${AUTHENTICATION_RATE_LIMIT:-10/minute}"
-      WEB_ASSET_RATE_LIMIT: "${WEB_ASSET_RATE_LIMIT:-3000}"
-      NUM_PROXIES: "${NUM_PROXIES:-1}"
+      API_KEY_RATE_LIMIT: "300/minute"
+      AUTHENTICATION_RATE_LIMIT: "10/minute"
+      WEB_ASSET_RATE_LIMIT: "9000"
+      NUM_PROXIES: "1"
       LIVE_SERVER_SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
     expose:
       - "8000"
     networks:
       default:
       hq-postgres:
+      hq-rustfs:
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -154,30 +157,31 @@ services:
       start_period: 60s
 
   worker:
-    image: makeplane/plane-backend:${APP_RELEASE:-stable}
+    image: makeplane/plane-backend:latest
     command: ./bin/docker-entrypoint-worker.sh
     restart: unless-stopped
     volumes:
       - logs_worker:/code/plane/logs
     environment:
       WEB_URL: "${SERVICE_URL_PROXY_80}"
-      DEBUG: "${DEBUG:-0}"
+      DEBUG: "0"
       SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AMQP_URL: "amqp://plane:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
-      AWS_ACCESS_KEY_ID: "${PLANE_S3_ACCESS_KEY}"
-      AWS_SECRET_ACCESS_KEY: "${PLANE_S3_SECRET_KEY}"
+      AMQP_URL: "amqp://${PLANE_RABBITMQ_USER}:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
+      AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
+      AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
       MINIO_ENDPOINT_SSL: "0"
       LIVE_SERVER_SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
-      WEBHOOK_ALLOWED_IPS: "${WEBHOOK_ALLOWED_IPS:-}"
-      WEBHOOK_ALLOWED_HOSTS: "${WEBHOOK_ALLOWED_HOSTS:-}"
+      WEBHOOK_ALLOWED_IPS: "${WEBHOOK_ALLOWED_IPS}"
+      WEBHOOK_ALLOWED_HOSTS: "${WEBHOOK_ALLOWED_HOSTS}"
     networks:
       default:
       hq-postgres:
+      hq-rustfs:
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -193,21 +197,21 @@ services:
       start_period: 30s
 
   beat-worker:
-    image: makeplane/plane-backend:${APP_RELEASE:-stable}
+    image: makeplane/plane-backend:latest
     command: ./bin/docker-entrypoint-beat.sh
     restart: unless-stopped
     volumes:
       - logs_beat_worker:/code/plane/logs
     environment:
       WEB_URL: "${SERVICE_URL_PROXY_80}"
-      DEBUG: "${DEBUG:-0}"
+      DEBUG: "0"
       SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AMQP_URL: "amqp://plane:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
-      AWS_ACCESS_KEY_ID: "${PLANE_S3_ACCESS_KEY}"
-      AWS_SECRET_ACCESS_KEY: "${PLANE_S3_SECRET_KEY}"
+      AMQP_URL: "amqp://${PLANE_RABBITMQ_USER}:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
+      AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
+      AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
       MINIO_ENDPOINT_SSL: "0"
@@ -215,6 +219,7 @@ services:
     networks:
       default:
       hq-postgres:
+      hq-rustfs:
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -230,25 +235,26 @@ services:
       start_period: 30s
 
   migrator:
-    image: makeplane/plane-backend:${APP_RELEASE:-stable}
+    image: makeplane/plane-backend:latest
     command: ./bin/docker-entrypoint-migrator.sh
     restart: "no"
     volumes:
       - logs_migrator:/code/plane/logs
     environment:
-      DEBUG: "${DEBUG:-0}"
+      DEBUG: "0"
       SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AWS_ACCESS_KEY_ID: "${PLANE_S3_ACCESS_KEY}"
-      AWS_SECRET_ACCESS_KEY: "${PLANE_S3_SECRET_KEY}"
+      AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
+      AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
       MINIO_ENDPOINT_SSL: "0"
     networks:
       default:
       hq-postgres:
+      hq-rustfs:
     depends_on:
       plane-redis:
         condition: service_started
@@ -270,7 +276,7 @@ services:
     image: rabbitmq:3.13.6-management-alpine
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: "plane"
+      RABBITMQ_DEFAULT_USER: "${PLANE_RABBITMQ_USER}"
       RABBITMQ_DEFAULT_PASS: "${PLANE_RABBITMQ_PASSWORD}"
       RABBITMQ_DEFAULT_VHOST: "plane"
     volumes:
@@ -285,58 +291,18 @@ services:
       retries: 5
       start_period: 30s
 
-  # One-shot: RustFS's runtime user is uid/gid 10001 (not root), so the
-  # named volume must be owned by it before the server starts, same pattern
-  # as upstream RustFS's own docker-compose.yml.
-  rustfs-init:
-    image: alpine
-    user: root
-    volumes:
-      - plane-uploads:/data
-    command: ["sh", "-c", "chown -R 10001:10001 /data"]
-    restart: "no"
-
-  # S3-compatible object storage for uploads — RustFS
-  # (https://github.com/rustfs/rustfs), replacing Plane's bundled
-  # MinIO-replacement fork per user request.
-  rustfs:
-    image: rustfs/rustfs:latest
-    restart: unless-stopped
-    depends_on:
-      rustfs-init:
-        condition: service_completed_successfully
-    environment:
-      RUSTFS_VOLUMES: "/data"
-      RUSTFS_ADDRESS: "0.0.0.0:9000"
-      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
-      RUSTFS_CONSOLE_ENABLE: "true"
-      RUSTFS_ACCESS_KEY: "${PLANE_S3_ACCESS_KEY}"
-      RUSTFS_SECRET_KEY: "${PLANE_S3_SECRET_KEY}"
-      RUSTFS_OBS_LOGGER_LEVEL: "info"
-    volumes:
-      - plane-uploads:/data
-    expose:
-      - "9000"
-      - "9001"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
   # Coolify's Traefik terminates TLS and routes to this container's plain
   # HTTP port via SERVICE_FQDN_PROXY_80 below — this service's own ACME/TLS
   # config (CERT_EMAIL/CERT_ACME_*) is intentionally left unset.
   proxy:
-    image: makeplane/plane-proxy:${APP_RELEASE:-stable}
+    image: makeplane/plane-proxy:latest
     restart: unless-stopped
     environment:
       APP_DOMAIN: "${SERVICE_FQDN_PROXY_80}"
-      FILE_SIZE_LIMIT: "${FILE_SIZE_LIMIT:-5242880}"
+      FILE_SIZE_LIMIT: "5242880"
       BUCKET_NAME: "uploads"
       SITE_ADDRESS: ":80"
-      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-private_ranges}"
+      TRUSTED_PROXIES: "private_ranges"
       SERVICE_FQDN_PROXY_80: ""
     expose:
       - "80"
@@ -356,11 +322,12 @@ services:
 networks:
   hq-postgres:
     external: true
+  hq-rustfs:
+    external: true
 
 volumes:
   plane-redis-data:
   plane-rabbitmq-data:
-  plane-uploads:
   logs_api:
   logs_worker:
   logs_beat_worker:
