@@ -62,6 +62,11 @@
 services:
   web:
     image: makeplane/plane-frontend:latest
+    # This image's own default CMD is bare `node` (no script) — it exits
+    # instantly (code 0, no logs) without an explicit entrypoint script.
+    # Confirmed against the live image: /app/web/server.js is the real
+    # Next.js server for this workspace.
+    command: node web/server.js
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
@@ -79,6 +84,7 @@ services:
 
   space:
     image: makeplane/plane-space:latest
+    command: node space/server.js
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
@@ -97,6 +103,7 @@ services:
 
   admin:
     image: makeplane/plane-admin:latest
+    command: node admin/server.js
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
@@ -114,6 +121,7 @@ services:
 
   live:
     image: makeplane/plane-live:latest
+    command: node live/dist/server.js
     restart: unless-stopped
     stop_grace_period: 30s
     environment:
@@ -317,6 +325,14 @@ services:
   # Coolify's Traefik terminates TLS and routes to this container's plain
   # HTTP port via SERVICE_FQDN_PROXY_80 below — this service's own ACME/TLS
   # config (CERT_EMAIL/CERT_ACME_*) is intentionally left unset.
+  #
+  # proxy joins hq-rustfs purely to resolve the "plane-minio" alias set on
+  # the rustfs service (rustfs/docker-compose.yml) — this image's bundled
+  # nginx.conf.template has `proxy_pass http://plane-minio:9000/...`
+  # hardcoded as a literal hostname (confirmed in the image: envsubst only
+  # replaces ${BUCKET_NAME} and a couple of nginx variables, never the
+  # minio upstream's hostname), so nginx refuses to even start unless
+  # something on the network answers to that exact name.
   proxy:
     image: makeplane/plane-proxy:latest
     restart: unless-stopped
@@ -329,6 +345,9 @@ services:
       SERVICE_FQDN_PROXY_80: ""
     expose:
       - "80"
+    networks:
+      default:
+      hq-rustfs:
     depends_on:
       - web
       - api
