@@ -41,7 +41,7 @@ services:
     image: makeplane/plane-frontend:latest
     restart: unless-stopped
     environment:
-      WEB_URL: "${SERVICE_URL_PROXY_80}"
+      WEB_URL: "${SERVICE_URL_PROXY}"
     expose:
       - "3000"
     depends_on:
@@ -58,7 +58,7 @@ services:
     image: makeplane/plane-space:latest
     restart: unless-stopped
     environment:
-      WEB_URL: "${SERVICE_URL_PROXY_80}"
+      WEB_URL: "${SERVICE_URL_PROXY}"
     expose:
       - "3000"
     depends_on:
@@ -76,7 +76,7 @@ services:
     image: makeplane/plane-admin:latest
     restart: unless-stopped
     environment:
-      WEB_URL: "${SERVICE_URL_PROXY_80}"
+      WEB_URL: "${SERVICE_URL_PROXY}"
     expose:
       - "3000"
     depends_on:
@@ -116,8 +116,8 @@ services:
     volumes:
       - logs_api:/code/plane/logs
     environment:
-      WEB_URL: "${SERVICE_URL_PROXY_80}"
-      CORS_ALLOWED_ORIGINS: "${SERVICE_URL_PROXY_80}"
+      WEB_URL: "${SERVICE_URL_PROXY}"
+      CORS_ALLOWED_ORIGINS: "${SERVICE_URL_PROXY}"
       DEBUG: "0"
       GUNICORN_WORKERS: "${GUNICORN_WORKERS:-1}"
       SECRET_KEY: "${SECRET_KEY}"
@@ -163,7 +163,7 @@ services:
     volumes:
       - logs_worker:/code/plane/logs
     environment:
-      WEB_URL: "${SERVICE_URL_PROXY_80}"
+      WEB_URL: "${SERVICE_URL_PROXY}"
       DEBUG: "0"
       SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
@@ -203,7 +203,7 @@ services:
     volumes:
       - logs_beat_worker:/code/plane/logs
     environment:
-      WEB_URL: "${SERVICE_URL_PROXY_80}"
+      WEB_URL: "${SERVICE_URL_PROXY}"
       DEBUG: "0"
       SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
