@@ -10,6 +10,24 @@
 #   - plane-db dropped; api/worker/beat-worker/migrator join the shared
 #     `hq-postgres` instance instead (role/db "plane" — see
 #     postgres/init/10-app-databases.sh). Bring postgres/ up first.
+#   - Postgres and RabbitMQ usernames are fixed literals ("plane"), matching
+#     hindsight/privatebin's convention — only the passwords
+#     (PLANE_DB_PASSWORD, PLANE_RABBITMQ_PASSWORD) are configurable secrets.
+#     Do NOT reintroduce a PLANE_DB_USER-style variable for the username:
+#     this was tried once and Coolify had it set to the Postgres
+#     *superuser's* own name, so a routine password rotation very nearly
+#     overwrote the superuser's real password instead of provisioning a
+#     dedicated "plane" role. Usernames here are fixed identifiers, not
+#     per-deployment config, by design.
+#   - IMPORTANT — first deploy against an existing `postgres/` instance:
+#     `postgres/init/10-app-databases.sh` only runs automatically on a
+#     brand-new, empty `postgres-data` volume. If `postgres/` already had
+#     data before `plane` was added (true the first time this stack was
+#     deployed here), migrator fails with `FATAL: database "plane" does
+#     not exist` — apply the script by hand once, per its own header
+#     comment, before redeploying: `docker compose exec -T postgres bash <
+#     init/10-app-databases.sh` (run from `postgres/`, with
+#     PLANE_DB_PASSWORD set in that shell's env to match Coolify's value).
 #   - plane-redis (Valkey) and plane-mq (RabbitMQ) stay as this stack's own
 #     containers — they aren't shared infra in this repo, matching the
 #     hindsight/privatebin pattern of only Postgres (and now object storage)
@@ -120,17 +138,17 @@ services:
       CORS_ALLOWED_ORIGINS: "${SERVICE_URL_PROXY}"
       DEBUG: "0"
       GUNICORN_WORKERS: "${GUNICORN_WORKERS:-1}"
-      SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
+      SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AMQP_URL: "amqp://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@plane-mq:5672/plane"
+      AMQP_URL: "amqp://plane:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
       AWS_REGION: "${AWS_REGION:-}"
       AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "1"
+      MINIO_ENDPOINT_SSL: "0"
       API_KEY_RATE_LIMIT: "300/minute"
       AUTHENTICATION_RATE_LIMIT: "10/minute"
       WEB_ASSET_RATE_LIMIT: "9000"
@@ -165,16 +183,16 @@ services:
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
       DEBUG: "0"
-      SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
+      SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AMQP_URL: "amqp://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@plane-mq:5672/plane"
+      AMQP_URL: "amqp://plane:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
       AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "1"
+      MINIO_ENDPOINT_SSL: "0"
       LIVE_SERVER_SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
       WEBHOOK_ALLOWED_IPS: "${WEBHOOK_ALLOWED_IPS}"
       WEBHOOK_ALLOWED_HOSTS: "${WEBHOOK_ALLOWED_HOSTS}"
@@ -205,16 +223,16 @@ services:
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
       DEBUG: "0"
-      SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
+      SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
-      AMQP_URL: "amqp://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@plane-mq:5672/plane"
+      AMQP_URL: "amqp://plane:${PLANE_RABBITMQ_PASSWORD}@plane-mq:5672/plane"
       AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "1"
+      MINIO_ENDPOINT_SSL: "0"
       LIVE_SERVER_SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
     networks:
       default:
@@ -242,15 +260,15 @@ services:
       - logs_migrator:/code/plane/logs
     environment:
       DEBUG: "0"
-      SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
+      SECRET_KEY: "${SECRET_KEY}"
       USE_MINIO: "1"
-      DATABASE_URL: "postgresql://${PLANE_DB_USER}:${PLANE_DB_PASSWORD}@postgres:5432/plane"
+      DATABASE_URL: "postgresql://plane:${PLANE_DB_PASSWORD}@postgres:5432/plane"
       REDIS_URL: "redis://plane-redis:6379/"
       AWS_ACCESS_KEY_ID: "${RUSTFS_ACCESS_KEY}"
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "1"
+      MINIO_ENDPOINT_SSL: "0"
     networks:
       default:
       hq-postgres:
@@ -276,8 +294,8 @@ services:
     image: rabbitmq:3.13.6-management-alpine
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: "${PLANE_DB_USER}"
-      RABBITMQ_DEFAULT_PASS: "${PLANE_DB_PASSWORD}"
+      RABBITMQ_DEFAULT_USER: "plane"
+      RABBITMQ_DEFAULT_PASS: "${PLANE_RABBITMQ_PASSWORD}"
       RABBITMQ_DEFAULT_VHOST: "plane"
     volumes:
       - plane-rabbitmq-data:/var/lib/rabbitmq
