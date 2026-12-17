@@ -16,14 +16,15 @@ the host/Portainer level.
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Open-source self-hosted AI agent management/orchestration platform. |
+| `plane/` | [Plane](https://github.com/makeplane/plane) | Plane Community Edition — open-source project/issue tracking. |
 
 ## Shared Postgres
 
 `postgres/` is the one shared database instance every other multi-container
 tool connects to, rather than each running its own embedded Postgres.
-`hindsight/` and `privatebin/` and `paperclip/` all join its `hq-postgres`
-external Docker network and connect to it by the hostname `postgres`, using
-a dedicated role + database each (provisioned by
+`hindsight/` and `privatebin/` and `paperclip/` and `plane/` all join its
+`hq-postgres` external Docker network and connect to it by the hostname
+`postgres`, using a dedicated role + database each (provisioned by
 `postgres/init/10-app-databases.sh` — see that file for what to run by hand
 if the instance already existed before this was added).
 
