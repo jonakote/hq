@@ -130,7 +130,7 @@ services:
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "0"
+      MINIO_ENDPOINT_SSL: "1"
       API_KEY_RATE_LIMIT: "300/minute"
       AUTHENTICATION_RATE_LIMIT: "10/minute"
       WEB_ASSET_RATE_LIMIT: "9000"
@@ -174,7 +174,7 @@ services:
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "0"
+      MINIO_ENDPOINT_SSL: "1"
       LIVE_SERVER_SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
       WEBHOOK_ALLOWED_IPS: "${WEBHOOK_ALLOWED_IPS}"
       WEBHOOK_ALLOWED_HOSTS: "${WEBHOOK_ALLOWED_HOSTS}"
@@ -214,7 +214,7 @@ services:
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "0"
+      MINIO_ENDPOINT_SSL: "1"
       LIVE_SERVER_SECRET_KEY: "${LIVE_SERVER_SECRET_KEY}"
     networks:
       default:
@@ -250,7 +250,7 @@ services:
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "0"
+      MINIO_ENDPOINT_SSL: "1"
     networks:
       default:
       hq-postgres:
