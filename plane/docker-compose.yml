@@ -280,6 +280,11 @@ services:
     image: makeplane/plane-backend:latest
     command: ./bin/docker-entrypoint-migrator.sh
     restart: "no"
+    # Coolify-specific: one-shot job that runs migrations then exits 0 by
+    # design (see upstream docker-compose.yml, restart: no, no healthcheck).
+    # This tells Coolify's status aggregator to skip this container when
+    # computing overall app health, instead of flagging Exited(0) as down.
+    exclude_from_hc: true
     volumes:
       - logs_migrator:/code/plane/logs
     environment:
