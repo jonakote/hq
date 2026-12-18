@@ -102,7 +102,9 @@ services:
       - worker
       - web
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
+      # space runs under Next.js basePath "/spaces" (NEXT_PUBLIC_SPACE_BASE_PATH)
+      # -- nothing is served at root "/", confirmed 404 there even when healthy.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/spaces"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -121,7 +123,9 @@ services:
       - api
       - web
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
+      # admin runs under Next.js basePath "/god-mode" (NEXT_PUBLIC_ADMIN_BASE_PATH)
+      # -- nothing is served at root "/", confirmed 404 there even when healthy.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/god-mode"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -292,7 +296,7 @@ services:
       AWS_SECRET_ACCESS_KEY: "${RUSTFS_SECRET_KEY}"
       AWS_S3_ENDPOINT_URL: "http://rustfs:9000"
       AWS_S3_BUCKET_NAME: "uploads"
-      MINIO_ENDPOINT_SSL: "0"
+      MINIO_ENDPOINT_SSL: "1"
     networks:
       default:
       hq-postgres:
@@ -300,8 +304,6 @@ services:
     depends_on:
       plane-redis:
         condition: service_started
-    healthcheck:
-      test: ["NONE"]
 
   plane-redis:
     image: valkey/valkey:7.2.11-alpine
