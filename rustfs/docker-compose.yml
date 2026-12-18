@@ -57,6 +57,31 @@ services:
       retries: 5
       start_period: 30s
 
+  # One-shot: creates each consuming app's bucket on first boot. mc (the
+  # MinIO Client) works against any S3-compatible endpoint, RustFS
+  # included. restart: on-failure (not "no") so it keeps retrying if
+  # rustfs isn't ready yet on first-ever stack boot, same shape as
+  # openproject's seeder. Extend this one script with a new `mc mb` line
+  # per app's bucket rather than adding a second init service.
+  rustfs-bucket-init:
+    image: minio/mc:latest
+    restart: on-failure
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mc alias set local http://rustfs:9000 "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
+        mc mb --ignore-existing local/uploads
+        mc mb --ignore-existing local/openproject-uploads
+    environment:
+      RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
+      RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
+    networks:
+      - hq-rustfs
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
 networks:
   hq-rustfs:
     name: hq-rustfs

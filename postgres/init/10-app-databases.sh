@@ -24,9 +24,15 @@
 # Postgres superuser's own username) — or this script's IF NOT EXISTS
 # check just skips creating anything and plane/ ends up authenticating as
 # that other, unrelated role.
+#
+# openproject/ follows the same configurable-role shape as plane's, via
+# OPENPROJECT_DB_USER/OPENPROJECT_DB_PASSWORD (no RabbitMQ involved there,
+# just the one credential pair) — same collision warning applies: pick a
+# NEW role name, never an existing one.
 set -euo pipefail
 
 PLANE_ROLE="${PLANE_DB_USER:-plane}"
+OPENPROJECT_ROLE="${OPENPROJECT_DB_USER:-openproject}"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   DO \$\$
@@ -39,6 +45,9 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
     END IF;
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${PLANE_ROLE}') THEN
       CREATE ROLE "${PLANE_ROLE}" WITH LOGIN PASSWORD '${PLANE_DB_PASSWORD}';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${OPENPROJECT_ROLE}') THEN
+      CREATE ROLE "${OPENPROJECT_ROLE}" WITH LOGIN PASSWORD '${OPENPROJECT_DB_PASSWORD}';
     END IF;
   END
   \$\$;
@@ -58,6 +67,15 @@ exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
   "SELECT 1 FROM pg_database WHERE datname = 'plane'")
 if [ "$exists" != "1" ]; then
   createdb --username "$POSTGRES_USER" --owner "$PLANE_ROLE" plane
+fi
+
+# openproject's database name ("openproject") is fixed the same way, with
+# its owning role configurable via OPENPROJECT_DB_USER — see the comment
+# above.
+exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
+  "SELECT 1 FROM pg_database WHERE datname = 'openproject'")
+if [ "$exists" != "1" ]; then
+  createdb --username "$POSTGRES_USER" --owner "$OPENPROJECT_ROLE" openproject
 fi
 
 # hindsight needs pgvector available in its own database specifically.

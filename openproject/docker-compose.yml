@@ -1,0 +1,206 @@
+# OpenProject Community Edition (https://github.com/opf/openproject) — the
+# free, self-hostable GPLv3 edition. Resolved from the official
+# docker-compose.yml at https://github.com/opf/openproject/blob/stable/18/docker-compose.yml
+# (image openproject/community, confirmed via Docker Hub that the latest
+# published major is :13 — "stable/18" is the upstream repo's dev branch
+# name, not a published tag yet). Verified directly against the live image
+# (openproject/community:13): entrypoint scripts under /app/docker/prod/*,
+# Debian bullseye base with curl/wget/pgrep all present.
+#
+# Adapted from upstream to this repo's conventions:
+#   - db dropped; web/worker/cron/seeder join the shared `hq-postgres`
+#     instance instead (role/db "openproject" — see
+#     postgres/init/10-app-databases.sh). Bring postgres/ up first.
+#   - Attachments use the shared `hq-rustfs` S3-compatible object storage
+#     (bucket "openproject-uploads", provisioned by rustfs/docker-compose.yml's
+#     rustfs-bucket-init) instead of a local volume — matches plane/'s
+#     pattern. Bring rustfs/ up first.
+#   - OPENPROJECT_DIRECT__UPLOADS is explicitly disabled: upstream defaults
+#     this to true for S3-compatible storage, which has the browser PUT
+#     attachments directly to the S3 endpoint — but our endpoint
+#     (http://rustfs:9000) is an internal Docker hostname a user's browser
+#     can never reach. Leaving the default on would silently break every
+#     attachment upload. Uploads instead proxy through the `web` container
+#     as a normal POST, which works regardless of network topology.
+#   - Upstream's `autoheal` sidecar (a separate container watching Docker's
+#     own healthcheck to restart unhealthy containers) is dropped — Coolify
+#     already restarts unhealthy containers per its own policy, so this
+#     would just be a second, redundant restart mechanism.
+#   - `cache` (memcached) stays as this stack's own container — ephemeral
+#     cache only, not shared infra in this repo, matching plane's
+#     plane-redis/plane-mq treatment.
+#   - IMAP email-receiving (the `cron` service's only job in this image) is
+#     explicitly disabled by default (IMAP_ENABLED=false) since no mail
+#     server is configured for this stack. Set IMAP_HOST/IMAP_USERNAME/
+#     IMAP_PASSWORD and flip IMAP_ENABLED=true if email-in is needed later.
+#   - SECRET_KEY_BASE is a credential like plane's LIVE_SERVER_SECRET_KEY:
+#     one value, reused by every service below, and must NEVER change once
+#     set — rotating it makes existing sessions and encrypted database
+#     content (e.g. stored OAuth/LDAP credentials) unreadable. No default;
+#     generate once with `openssl rand -hex 64` and keep it in Coolify only.
+#   - Health checks: web's upstream check (curl .../health_checks/default on
+#     port 8080) is kept, targeting 127.0.0.1 (not localhost) per this
+#     repo's established IPv6-localhost-resolution pitfall (see
+#     coolify-healthcheck-troubleshooting.md). `proxy` gets the same check
+#     over port 80 (apache forwards every path to `web`) since upstream
+#     doesn't define one for it at all. `worker`/`cron` have no HTTP port —
+#     process-liveness checks via pgrep instead, matching plane's
+#     worker/beat-worker pattern. `seeder` has no healthcheck at all,
+#     matching upstream and plane's migrator — it's a one-shot job that
+#     exits 0 on success and stays stopped; that is NOT a failure. Note:
+#     this repo tried Coolify's `exclude_from_hc: true` extension for
+#     exactly this one-shot-job-shown-as-down cosmetic issue on plane's
+#     migrator and reverted it after confirming it doesn't actually work on
+#     this Coolify version — so `seeder` showing "Exited" in the Coolify
+#     dashboard is expected and not evidence of a real problem.
+#   - Not smoke-tested against a running daemon with a real Postgres/RustFS
+#     behind it in this session (web/worker/cron/seeder healthchecks and
+#     pgrep patterns verified against the image's static files, not a live
+#     process) — verify on first real deploy.
+
+services:
+  cache:
+    image: memcached:alpine
+    restart: unless-stopped
+    expose:
+      - "11211"
+    healthcheck:
+      test: ["CMD-SHELL", "echo stats | nc 127.0.0.1 11211 | grep -q STAT || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  seeder:
+    image: openproject/community:13
+    command: "./docker/prod/seeder"
+    restart: on-failure
+    environment: &op-env
+      RAILS_ENV: "production"
+      SECRET_KEY_BASE: "${SECRET_KEY_BASE}"
+      OPENPROJECT_HTTPS: "true"
+      OPENPROJECT_HOST__NAME: "${SERVICE_FQDN_PROXY}"
+      OPENPROJECT_HSTS: "true"
+      OPENPROJECT_RAILS__RELATIVE__URL__ROOT: "${OPENPROJECT_RAILS__RELATIVE__URL__ROOT:-}"
+      RAILS_CACHE_STORE: "memcache"
+      OPENPROJECT_CACHE__MEMCACHE__SERVER: "cache:11211"
+      DATABASE_URL: "postgresql://${OPENPROJECT_DB_USER}:${OPENPROJECT_DB_PASSWORD}@postgres:5432/openproject?pool=20&encoding=unicode&reconnect=true"
+      OPENPROJECT_ATTACHMENTS__STORAGE: "fog"
+      OPENPROJECT_FOG_DIRECTORY: "openproject-uploads"
+      OPENPROJECT_FOG_CREDENTIALS_PROVIDER: "aws"
+      OPENPROJECT_FOG_CREDENTIALS_ENDPOINT: "http://rustfs:9000"
+      OPENPROJECT_FOG_CREDENTIALS_AWS__ACCESS__KEY__ID: "${RUSTFS_ACCESS_KEY}"
+      OPENPROJECT_FOG_CREDENTIALS_AWS__SECRET__ACCESS__KEY: "${RUSTFS_SECRET_KEY}"
+      OPENPROJECT_FOG_CREDENTIALS_PATH__STYLE: "true"
+      OPENPROJECT_FOG_CREDENTIALS_REGION: "us-east-1"
+      OPENPROJECT_DIRECT__UPLOADS: "false"
+      IMAP_ENABLED: "false"
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      cache:
+        condition: service_healthy
+
+  web:
+    image: openproject/community:13
+    command: "./docker/prod/web"
+    restart: unless-stopped
+    environment: *op-env
+    expose:
+      - "8080"
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      seeder:
+        condition: service_completed_successfully
+      cache:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080${OPENPROJECT_RAILS__RELATIVE__URL__ROOT:-}/health_checks/default"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  worker:
+    image: openproject/community:13
+    command: "./docker/prod/worker"
+    restart: unless-stopped
+    environment: *op-env
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      seeder:
+        condition: service_completed_successfully
+      cache:
+        condition: service_healthy
+    healthcheck:
+      # No HTTP port — process-liveness check. Verify the pattern matches
+      # after first deploy (`docker exec <c> pgrep -f "jobs:work"`); not
+      # smoke-tested against a running daemon in this session.
+      test: ["CMD-SHELL", "pgrep -f 'rake jobs:work' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  cron:
+    image: openproject/community:13
+    command: "./docker/prod/cron"
+    restart: unless-stopped
+    environment: *op-env
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      seeder:
+        condition: service_completed_successfully
+      cache:
+        condition: service_healthy
+    healthcheck:
+      # No HTTP port — the script itself is a persistent bash loop (IMAP
+      # check every IMAP_CHECK_INTERVAL, default 600s), so match the
+      # script path, not the rarely-running inner rake task.
+      test: ["CMD-SHELL", "pgrep -f 'docker/prod/cron' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Upstream's Apache-based reverse proxy in front of `web` (port 8080).
+  # Coolify's managed Traefik terminates TLS and forwards here over plain
+  # HTTP via SERVICE_FQDN_PROXY_80 — matches plane/'s proxy pattern.
+  proxy:
+    image: openproject/community:13
+    command: "./docker/prod/proxy"
+    restart: unless-stopped
+    environment:
+      APP_HOST: "web"
+      OPENPROJECT_RAILS__RELATIVE__URL__ROOT: "${OPENPROJECT_RAILS__RELATIVE__URL__ROOT:-}"
+      SERVICE_FQDN_PROXY_80: ""
+    expose:
+      - "80"
+    depends_on:
+      - web
+    healthcheck:
+      # Upstream defines no healthcheck for proxy at all; added one here
+      # (not present in the official compose file) since apache forwards
+      # every path straight through to web's own /health_checks/default.
+      test: ["CMD", "curl", "-f", "http://127.0.0.1${OPENPROJECT_RAILS__RELATIVE__URL__ROOT:-}/health_checks/default"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  hq-postgres:
+    external: true
+  hq-rustfs:
+    external: true
