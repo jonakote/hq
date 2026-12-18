@@ -70,13 +70,19 @@ services:
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
+      # Docker auto-injects HOSTNAME=<container-id>; Next.js's standalone
+      # server.js binds to process.env.HOSTNAME (not process.env.HOST), so
+      # without this override it listens only on the container's assigned
+      # network IP, never on loopback — the healthcheck below then gets a
+      # flat "Connection refused" even though the app is perfectly healthy.
+      HOSTNAME: "0.0.0.0"
     expose:
       - "3000"
     depends_on:
       - api
       - worker
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -88,6 +94,7 @@ services:
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
+      HOSTNAME: "0.0.0.0" # see web's HOSTNAME comment above — same Next.js bind bug
     expose:
       - "3000"
     depends_on:
@@ -95,7 +102,7 @@ services:
       - worker
       - web
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -107,13 +114,14 @@ services:
     restart: unless-stopped
     environment:
       WEB_URL: "${SERVICE_URL_PROXY}"
+      HOSTNAME: "0.0.0.0" # see web's HOSTNAME comment above — same Next.js bind bug
     expose:
       - "3000"
     depends_on:
       - api
       - web
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -134,7 +142,10 @@ services:
       - api
       - web
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/"]
+      # live binds fine on 0.0.0.0/:: (plain node, no Next.js HOSTNAME bug),
+      # but there is no HTTP handler at "/" (404) — confirmed the real root
+      # health endpoint is GET /live/health -> {"status":"OK"}.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:3000/live/health"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -355,7 +366,10 @@ services:
       - admin
       - live
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80/"]
+      # nginx here only listens on 0.0.0.0:80 (IPv4); "localhost" resolves
+      # to ::1 first inside this image, giving a flat "Connection refused"
+      # forever even though the exact same request to 127.0.0.1 succeeds.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:80/"]
       interval: 15s
       timeout: 5s
       retries: 5
