@@ -58,24 +58,35 @@ the `hq-rustfs` network has to exist for them to join it.
 
 ## AppFlowy Cloud
 
-`appflowy/` is AppFlowy's self-hostable backend — GoTrue handles auth,
-`appflowy_cloud` is the main API/realtime-collab service, `admin_frontend`
-serves the `/console` admin UI, `ai`/`appflowy_worker`/`appflowy_search`
-handle AI features/background jobs/search indexing, and `appflowy_web`
-serves the web client. All of them sit behind this stack's own bundled
-`nginx` reverse proxy (the one service with a Coolify domain —
+`appflowy/` is AppFlowy's self-hosted backend (the actively maintained
+[AppFlowy-SelfHost-Commercial](https://github.com/AppFlowy-IO/AppFlowy-SelfHost-Commercial)
+distribution — open-core, Free Tier: 1 user seat, up to 3 guest editors,
+unlimited workspaces, no card required; the older `AppFlowy-Cloud` repo is
+archived and not used here). GoTrue handles auth, `appflowy_cloud` is the
+main API/realtime-collab service, `admin_frontend` serves the `/console`
+admin UI, `ai`/`appflowy_worker`/`appflowy_search` handle AI
+features/background jobs/search indexing, `appflowy_mcp` lets AI apps
+(Claude/ChatGPT/Cursor) connect to a workspace (needs a paid One/Team/
+Enterprise license to activate — ships inert on the Free Tier), and
+`appflowy_web` serves the web client. All of them sit behind this stack's
+own bundled `nginx` reverse proxy (the one service with a Coolify domain —
 `SERVICE_FQDN_NGINX_80`), matching the bundled-proxy pattern used by other
-multi-container tools in this repo. It joins both `hq-postgres` (role/db
-"appflowy") and `hq-rustfs` (bucket "appflowy-uploads") — bring `postgres/`
-and `rustfs/` up first.
+multi-container tools in this repo; nginx also reaches `appflowy_mcp` over
+an isolated `mcp_proxy` network so nothing else can. It joins both
+`hq-postgres` (role/db "appflowy") and `hq-rustfs` (bucket
+"appflowy-uploads") — bring `postgres/` and `rustfs/` up first.
 
-Set `GOTRUE_JWT_SECRET`, `GOTRUE_ADMIN_PASSWORD`, and `APPFLOWY_DB_PASSWORD`
-in Coolify before first boot (no defaults). `APPFLOWY_WEBSOCKET_BASE_URL`
-needs to be set by hand to the same domain Coolify generates for `nginx`,
-with the `wss://` scheme and `/ws/v2` path — Coolify's magic `SERVICE_URL_*`
-vars only produce the `https://` form, so this one var can't be derived
-automatically. See `appflowy/docker-compose.yml`'s header comment for the
-full list of adaptations from upstream.
+Every configurable value is a plain `${VAR}` with no default — Coolify is
+the secret mechanism, so every one of them (GoTrue credentials, the
+appflowy DB password, SMTP, OAuth, AI keys, MCP settings, etc.) must be set
+there explicitly before the stack will start cleanly.
+`APPFLOWY_WEBSOCKET_BASE_URL` needs to be set by hand to the same domain
+Coolify generates for `nginx`, with the `wss://` scheme and `/ws/v2` path —
+Coolify's magic `SERVICE_URL_*` vars only produce the `https://` form, so
+this one var can't be derived automatically. See
+`appflowy/docker-compose.yml`'s header comment for the full list of
+adaptations from upstream.
+
 
 ## Shared memory across agents
 
