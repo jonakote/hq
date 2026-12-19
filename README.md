@@ -16,7 +16,7 @@ the host/Portainer level.
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Open-source self-hosted AI agent management/orchestration platform. |
-| `plane/` | [Plane](https://github.com/makeplane/plane) | Plane Community Edition — open-source project/issue tracking. |
+| `appflowy/` | [AppFlowy](https://github.com/AppFlowy-IO/AppFlowy-Cloud) | AppFlowy Cloud — open-source, self-hostable Notion-style workspace/collaboration platform. |
 | `openproject/` | [OpenProject](https://github.com/opf/openproject) | OpenProject Community Edition — open-source project management. |
 | `rustfs/` | [RustFS](https://github.com/rustfs/rustfs) | **Shared** S3-compatible object storage — see below. |
 
@@ -24,7 +24,7 @@ the host/Portainer level.
 
 `postgres/` is the one shared database instance every other multi-container
 tool connects to, rather than each running its own embedded Postgres.
-`hindsight/` and `privatebin/` and `paperclip/` and `plane/` and
+`hindsight/` and `privatebin/` and `paperclip/` and `appflowy/` and
 `openproject/` all join its `hq-postgres` external Docker network and
 connect to it by the hostname `postgres`, using a dedicated role + database
 each (provisioned by `postgres/init/10-app-databases.sh` — see that file for
@@ -41,7 +41,7 @@ its own embedded database: join `hq-postgres`, add its role/db to
 ## Shared RustFS
 
 `rustfs/` is the one shared S3-compatible object storage instance for tools
-that need it, mirroring the Postgres pattern above. `plane/` and
+that need it, mirroring the Postgres pattern above. `appflowy/` and
 `openproject/` join its `hq-rustfs` external Docker network and reach it by
 the hostname `rustfs`. Unlike Postgres, RustFS's S3 API has a single root
 identity rather than per-app IAM roles, so every consuming app reuses the
@@ -55,6 +55,27 @@ one-shot service — add a line there for a new app's bucket, the same way
 
 **Bring `rustfs/` up first** (or at least once) before any of the above —
 the `hq-rustfs` network has to exist for them to join it.
+
+## AppFlowy Cloud
+
+`appflowy/` is AppFlowy's self-hostable backend — GoTrue handles auth,
+`appflowy_cloud` is the main API/realtime-collab service, `admin_frontend`
+serves the `/console` admin UI, `ai`/`appflowy_worker`/`appflowy_search`
+handle AI features/background jobs/search indexing, and `appflowy_web`
+serves the web client. All of them sit behind this stack's own bundled
+`nginx` reverse proxy (the one service with a Coolify domain —
+`SERVICE_FQDN_NGINX_80`), matching the bundled-proxy pattern used by other
+multi-container tools in this repo. It joins both `hq-postgres` (role/db
+"appflowy") and `hq-rustfs` (bucket "appflowy-uploads") — bring `postgres/`
+and `rustfs/` up first.
+
+Set `GOTRUE_JWT_SECRET`, `GOTRUE_ADMIN_PASSWORD`, and `APPFLOWY_DB_PASSWORD`
+in Coolify before first boot (no defaults). `APPFLOWY_WEBSOCKET_BASE_URL`
+needs to be set by hand to the same domain Coolify generates for `nginx`,
+with the `wss://` scheme and `/ws/v2` path — Coolify's magic `SERVICE_URL_*`
+vars only produce the `https://` form, so this one var can't be derived
+automatically. See `appflowy/docker-compose.yml`'s header comment for the
+full list of adaptations from upstream.
 
 ## Shared memory across agents
 

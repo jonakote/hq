@@ -1,0 +1,389 @@
+# AppFlowy Cloud (https://github.com/AppFlowy-IO/AppFlowy-Cloud) — the free,
+# self-hostable AGPL edition of AppFlowy's backend (Notion-style workspace/
+# collaboration platform; GoTrue auth, Postgres+pgvector storage, realtime
+# collab, search/AI). Resolved from upstream's own
+# docker-compose.yml + deploy.env + nginx/nginx.conf (main branch, checked
+# for this addition). AppFlowy's commercial/managed offering is a separate
+# product not included here — this file is the open-source Cloud stack only.
+#
+# Adapted from upstream to this repo's conventions:
+#   - postgres dropped; gotrue/appflowy_cloud/appflowy_worker/
+#     appflowy_search/ai all join the shared `hq-postgres` instance instead
+#     (role/db "appflowy" — see postgres/init/10-app-databases.sh). Bring
+#     postgres/ up first. GoTrue and AppFlowy Cloud share the SAME "appflowy"
+#     database (different schemas — GoTrue's own migrations create an `auth`
+#     schema via `?search_path=auth` on its DATABASE_URL), matching
+#     upstream's own single-Postgres-instance layout.
+#   - minio dropped; appflowy_cloud/ai/appflowy_worker/appflowy_search/nginx
+#     all reach the shared `rustfs/` service instead (bucket
+#     "appflowy-uploads", provisioned by rustfs/docker-compose.yml's
+#     rustfs-bucket-init) via its `hq-rustfs` external network, reusing its
+#     root RUSTFS_ACCESS_KEY/RUSTFS_SECRET_KEY (same values must be set in
+#     both the rustfs/ and appflowy/ Coolify resources). Bring rustfs/ up
+#     first.
+#     APPFLOWY_S3_CREATE_BUCKET is set to "false" since the bucket is
+#     provisioned externally by rustfs-bucket-init, not by appflowy_cloud
+#     itself on boot.
+#   - Upstream's bundled `nginx` reverse proxy is kept (fans out to gotrue/
+#     appflowy_cloud/admin_frontend/appflowy_web/rustfs under one hostname,
+#     same shape as Plane's/OpenProject's bundled proxy in this repo), but
+#     its own TLS config (ssl_certificate/`listen 443 ssl`) is dropped —
+#     Coolify's managed Traefik terminates TLS and forwards to nginx's plain
+#     HTTP port 80 via SERVICE_FQDN_NGINX_80. See appflowy/nginx/nginx.conf's
+#     own header for the full list of changes from upstream's nginx.conf.
+#   - Upstream's `/pgadmin/` nginx location and its referenced `pgadmin`
+#     service are both dropped — this repo's pgadmin lives in postgres/.
+#   - APPFLOWY_WEBSOCKET_BASE_URL has no automatic Coolify equivalent: the
+#     magic SERVICE_URL_NGINX var always resolves to the https:// scheme,
+#     but the websocket endpoint needs wss://. Set this one manually in
+#     Coolify to the same domain Coolify generated for nginx, with the
+#     wss:// scheme and /ws/v2 path (e.g. wss://appflowy.example.com/ws/v2) —
+#     plain ${VAR}, no invented default, per this repo's credential/URL
+#     convention.
+#   - GOTRUE_ADMIN_PASSWORD, GOTRUE_JWT_SECRET, and APPFLOWY_DB_PASSWORD are
+#     credentials with no default — generate them once (e.g.
+#     `openssl rand -hex 32` for the JWT secret) and keep them in Coolify
+#     only. GOTRUE_JWT_SECRET in particular must never change once set, the
+#     same way openproject's SECRET_KEY_BASE and this repo's other
+#     one-shot secrets work — rotating it invalidates every existing session.
+#   - Upstream's `ai`/`appflowy_worker`/`appflowy_search`/`appflowy_web`
+#     services are all kept (not optional add-ons in upstream's own compose
+#     file) — AI features stay inert without AI_OPENAI_API_KEY set, so
+#     leaving it blank is safe if AI search/chat isn't wanted.
+#   - Both GoTrue and AppFlowy Cloud run their own schema migrations
+#     automatically on startup (confirmed in upstream's docs) — no separate
+#     one-shot migrator service needed, unlike openproject's.
+#   - Healthchecks use upstream's own documented probes where given (gotrue,
+#     appflowy_cloud, ai, appflowy_search); appflowy_worker/admin_frontend/
+#     appflowy_web have no HTTP health endpoint documented upstream, so they
+#     use upstream's own Compose health shape where given or, for
+#     admin_frontend/appflowy_web (plain Next-less Node/static servers with
+#     no documented health path), a lightweight TCP-connect check instead of
+#     guessing an HTTP path that may 404.
+#   - Not smoke-tested against a running daemon with real Postgres/RustFS
+#     behind it in this session — verify on first real deploy (healthcheck
+#     probe tools were not independently confirmed inside each upstream
+#     image here).
+
+services:
+  gotrue:
+    image: appflowyinc/gotrue:${GOTRUE_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      GOTRUE_ADMIN_EMAIL: "${GOTRUE_ADMIN_EMAIL}"
+      GOTRUE_ADMIN_PASSWORD: "${GOTRUE_ADMIN_PASSWORD}"
+      GOTRUE_DISABLE_SIGNUP: "${GOTRUE_DISABLE_SIGNUP:-false}"
+      GOTRUE_SITE_URL: "appflowy-flutter://"
+      GOTRUE_URI_ALLOW_LIST: "**"
+      GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
+      GOTRUE_JWT_EXP: "${GOTRUE_JWT_EXP:-604800}"
+      GOTRUE_JWT_ADMIN_GROUP_NAME: "supabase_admin"
+      GOTRUE_DB_DRIVER: "postgres"
+      API_EXTERNAL_URL: "${SERVICE_URL_NGINX}/gotrue"
+      DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy?search_path=auth"
+      PORT: "9999"
+      GOTRUE_SMTP_HOST: "${GOTRUE_SMTP_HOST:-}"
+      GOTRUE_SMTP_PORT: "${GOTRUE_SMTP_PORT:-}"
+      GOTRUE_SMTP_USER: "${GOTRUE_SMTP_USER:-}"
+      GOTRUE_SMTP_PASS: "${GOTRUE_SMTP_PASS:-}"
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: "/gotrue/verify"
+      GOTRUE_MAILER_URLPATHS_INVITE: "/gotrue/verify"
+      GOTRUE_MAILER_URLPATHS_RECOVERY: "/gotrue/verify"
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: "/gotrue/verify"
+      GOTRUE_SMTP_ADMIN_EMAIL: "${GOTRUE_SMTP_ADMIN_EMAIL:-}"
+      GOTRUE_SMTP_MAX_FREQUENCY: "${GOTRUE_SMTP_MAX_FREQUENCY:-1ns}"
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "${GOTRUE_RATE_LIMIT_EMAIL_SENT:-100}"
+      GOTRUE_MAILER_AUTOCONFIRM: "${GOTRUE_MAILER_AUTOCONFIRM:-false}"
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: "${GOTRUE_EXTERNAL_GOOGLE_ENABLED:-false}"
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: "${GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID:-}"
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: "${GOTRUE_EXTERNAL_GOOGLE_SECRET:-}"
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: "${SERVICE_URL_NGINX}/gotrue/callback"
+      GOTRUE_EXTERNAL_GITHUB_ENABLED: "${GOTRUE_EXTERNAL_GITHUB_ENABLED:-false}"
+      GOTRUE_EXTERNAL_GITHUB_CLIENT_ID: "${GOTRUE_EXTERNAL_GITHUB_CLIENT_ID:-}"
+      GOTRUE_EXTERNAL_GITHUB_SECRET: "${GOTRUE_EXTERNAL_GITHUB_SECRET:-}"
+      GOTRUE_EXTERNAL_GITHUB_REDIRECT_URI: "${SERVICE_URL_NGINX}/gotrue/callback"
+    expose:
+      - "9999"
+    networks:
+      default:
+      hq-postgres:
+    healthcheck:
+      test: "curl --fail http://127.0.0.1:9999/health || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  appflowy_cloud:
+    image: appflowyinc/appflowy_cloud:${APPFLOWY_CLOUD_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      RUST_LOG: "${RUST_LOG:-info}"
+      APPFLOWY_ENVIRONMENT: "production"
+      APPFLOWY_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_DATABASE_MAX_CONNECTIONS: "${APPFLOWY_DATABASE_MAX_CONNECTIONS:-40}"
+      APPFLOWY_REDIS_URI: "redis://redis:6379"
+      APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
+      APPFLOWY_GOTRUE_BASE_URL: "http://gotrue:9999"
+      APPFLOWY_S3_CREATE_BUCKET: "false"
+      APPFLOWY_S3_USE_MINIO: "true"
+      APPFLOWY_S3_MINIO_URL: "http://rustfs:9000"
+      APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
+      APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
+      APPFLOWY_S3_BUCKET: "appflowy-uploads"
+      APPFLOWY_S3_REGION: "${AWS_REGION:-}"
+      APPFLOWY_S3_PRESIGNED_URL_ENDPOINT: "${SERVICE_URL_NGINX}/minio-api"
+      APPFLOWY_MAILER_SMTP_HOST: "${APPFLOWY_MAILER_SMTP_HOST:-}"
+      APPFLOWY_MAILER_SMTP_PORT: "${APPFLOWY_MAILER_SMTP_PORT:-}"
+      APPFLOWY_MAILER_SMTP_USERNAME: "${APPFLOWY_MAILER_SMTP_USERNAME:-}"
+      APPFLOWY_MAILER_SMTP_EMAIL: "${APPFLOWY_MAILER_SMTP_EMAIL:-}"
+      APPFLOWY_MAILER_SMTP_PASSWORD: "${APPFLOWY_MAILER_SMTP_PASSWORD:-}"
+      APPFLOWY_MAILER_SMTP_TLS_KIND: "${APPFLOWY_MAILER_SMTP_TLS_KIND:-wrapper}"
+      APPFLOWY_ACCESS_CONTROL: "${APPFLOWY_ACCESS_CONTROL:-true}"
+      AI_SERVER_HOST: "ai"
+      AI_SERVER_PORT: "5001"
+      AI_OPENAI_API_KEY: "${AI_OPENAI_API_KEY:-}"
+      AI_ENABLED: "${AI_ENABLED:-true}"
+      APPFLOWY_WEB_URL: "${SERVICE_URL_NGINX}"
+      APPFLOWY_BASE_URL: "${SERVICE_URL_NGINX}"
+      ASSEMBLYAI_API_KEY: "${ASSEMBLYAI_API_KEY:-}"
+      ASSEMBLYAI_API_BASE: "${ASSEMBLYAI_API_BASE:-https://api.assemblyai.com/v2}"
+      ASSEMBLYAI_STREAMING_API_BASE: "${ASSEMBLYAI_STREAMING_API_BASE:-https://streaming.assemblyai.com/v3}"
+      APPFLOWY_SEARCH_SERVICE_URL: "http://appflowy_search:4002"
+      APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS: "${APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS:-10}"
+      SIGNUP_WHITELIST_ENABLED: "${SIGNUP_WHITELIST_ENABLED:-false}"
+      GUEST_INVITES_REQUIRE_ADMIN_APPROVAL: "${GUEST_INVITES_REQUIRE_ADMIN_APPROVAL:-false}"
+    expose:
+      - "8000"
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      gotrue:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail http://127.0.0.1:8000/api/health || exit 1"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  admin_frontend:
+    image: appflowyinc/admin_frontend:${APPFLOWY_ADMIN_FRONTEND_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      APPFLOWY_GOTRUE_BASE_URL: "http://gotrue:9999"
+      APPFLOWY_BASE_URL: "http://appflowy_cloud:8000"
+    expose:
+      - "3000"
+    depends_on:
+      gotrue:
+        condition: service_healthy
+      appflowy_cloud:
+        condition: service_healthy
+    healthcheck:
+      # No documented HTTP health path upstream for this image — a raw TCP
+      # connect to its own listening port is the safest check that can't
+      # chase a guessed path into a false-negative 404.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3000"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ai:
+    image: appflowyinc/appflowy_ai:${APPFLOWY_AI_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      AI_SERVER_PORT: "5001"
+      OPENAI_API_KEY: "${AI_OPENAI_API_KEY:-}"
+      DEFAULT_AI_MODEL: "gpt-4.1-mini"
+      DEFAULT_AI_COMPLETION_MODEL: "gpt-4.1-mini"
+      AZURE_OPENAI_API_KEY: "${AZURE_OPENAI_API_KEY:-}"
+      AZURE_OPENAI_ENDPOINT: "${AZURE_OPENAI_ENDPOINT:-}"
+      AZURE_OPENAI_API_VERSION: "${AZURE_OPENAI_API_VERSION:-}"
+      APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
+      APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
+      APPFLOWY_S3_BUCKET: "appflowy-uploads"
+      APPFLOWY_S3_REGION: "${AWS_REGION:-}"
+      AI_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      AI_REDIS_URL: "redis://redis:6379"
+      AI_USE_MINIO: "true"
+      AI_MINIO_URL: "http://rustfs:9000"
+      AI_APPFLOWY_HOST: "${SERVICE_URL_NGINX}"
+      APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
+    expose:
+      - "5001"
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      appflowy_cloud:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  appflowy_worker:
+    image: appflowyinc/appflowy_worker:${APPFLOWY_WORKER_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      RUST_LOG: "${RUST_LOG:-info}"
+      APPFLOWY_ENVIRONMENT: "production"
+      APPFLOWY_WORKER_REDIS_URL: "redis://redis:6379"
+      APPFLOWY_WORKER_ENVIRONMENT: "production"
+      APPFLOWY_WORKER_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_WORKER_DATABASE_NAME: "appflowy"
+      APPFLOWY_WORKER_IMPORT_TICK_INTERVAL: "30"
+      APPFLOWY_S3_USE_MINIO: "true"
+      APPFLOWY_S3_MINIO_URL: "http://rustfs:9000"
+      APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
+      APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
+      APPFLOWY_S3_BUCKET: "appflowy-uploads"
+      APPFLOWY_S3_REGION: "${AWS_REGION:-}"
+      APPFLOWY_MAILER_SMTP_HOST: "${APPFLOWY_MAILER_SMTP_HOST:-}"
+      APPFLOWY_MAILER_SMTP_PORT: "${APPFLOWY_MAILER_SMTP_PORT:-}"
+      APPFLOWY_MAILER_SMTP_USERNAME: "${APPFLOWY_MAILER_SMTP_USERNAME:-}"
+      APPFLOWY_MAILER_SMTP_EMAIL: "${APPFLOWY_MAILER_SMTP_EMAIL:-}"
+      APPFLOWY_MAILER_SMTP_PASSWORD: "${APPFLOWY_MAILER_SMTP_PASSWORD:-}"
+      APPFLOWY_MAILER_SMTP_TLS_KIND: "${APPFLOWY_MAILER_SMTP_TLS_KIND:-wrapper}"
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      appflowy_cloud:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f appflowy_worker"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  appflowy_search:
+    image: appflowyinc/appflowy_search:${APPFLOWY_SEARCH_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      RUST_LOG: "${RUST_LOG:-info}"
+      APPFLOWY_SEARCH_HOST: "${APPFLOWY_SEARCH_HOST:-[::]}"
+      APPFLOWY_SEARCH_PORT: "4002"
+      APPFLOWY_SEARCH_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_SEARCH_REDIS_URL: "redis://redis:6379"
+      AI_OPENAI_API_KEY: "${AI_OPENAI_API_KEY:-}"
+      AZURE_OPENAI_API_KEY: "${AZURE_OPENAI_API_KEY:-}"
+      AZURE_OPENAI_ENDPOINT: "${AZURE_OPENAI_ENDPOINT:-}"
+      AZURE_OPENAI_API_VERSION: "${AZURE_OPENAI_API_VERSION:-}"
+      APPFLOWY_S3_USE_MINIO: "true"
+      APPFLOWY_S3_MINIO_URL: "http://rustfs:9000"
+      APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
+      APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
+      APPFLOWY_S3_BUCKET: "appflowy-uploads"
+      APPFLOWY_S3_REGION: "${AWS_REGION:-}"
+      APPFLOWY_BACKGROUND_INDEXER_ENABLED: "true"
+      APPFLOWY_INDEXER_DATABASE_ENABLED: "${APPFLOWY_INDEXER_DATABASE_ENABLED:-false}"
+      APPFLOWY_KEYWORD_SEARCH_ENABLED: "${APPFLOWY_KEYWORD_SEARCH_ENABLED:-true}"
+      APPFLOWY_KEYWORD_WORKER_ENABLED: "true"
+      APPFLOWY_KEYWORD_INDEX_MAP_SIZE_BYTES: "${APPFLOWY_KEYWORD_INDEX_MAP_SIZE_BYTES:-2147483648}"
+      APPFLOWY_KEYWORD_INDEX_DIR: "/var/lib/appflowy/keyword_index"
+      APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
+    volumes:
+      - appflowy-search-keyword-index:/var/lib/appflowy/keyword_index
+    networks:
+      default:
+      hq-postgres:
+      hq-rustfs:
+    depends_on:
+      appflowy_cloud:
+        condition: service_healthy
+    healthcheck:
+      # The runtime image does not ship curl or wget; bash's /dev/tcp
+      # support keeps this an HTTP-level check without adding an image
+      # dependency, same approach upstream's own compose file uses here.
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/4002
+          printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r _ status _ <&3
+          [ "$$status" = 200 ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  appflowy_web:
+    image: appflowyinc/appflowy_web:${APPFLOWY_WEB_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      APPFLOWY_BASE_URL: "${SERVICE_URL_NGINX}"
+      APPFLOWY_GOTRUE_BASE_URL: "${SERVICE_URL_NGINX}/gotrue"
+      APPFLOWY_WS_BASE_URL: "${APPFLOWY_WEBSOCKET_BASE_URL}"
+    expose:
+      - "80"
+    depends_on:
+      appflowy_cloud:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - appflowy-redis-data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Coolify's Traefik terminates TLS and routes to this container's plain
+  # HTTP port via SERVICE_FQDN_NGINX_80 below — nginx's own TLS config from
+  # upstream is dropped (see appflowy/nginx/nginx.conf's header).
+  nginx:
+    image: nginx:latest
+    restart: unless-stopped
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    environment:
+      SERVICE_FQDN_NGINX_80: ""
+    expose:
+      - "80"
+    networks:
+      default:
+      hq-rustfs:
+    depends_on:
+      - gotrue
+      - appflowy_cloud
+      - admin_frontend
+      - appflowy_web
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:8080/stub_status"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  hq-postgres:
+    external: true
+  hq-rustfs:
+    external: true
+
+volumes:
+  appflowy-redis-data:
+  appflowy-search-keyword-index:

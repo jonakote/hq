@@ -1,21 +1,21 @@
 # RustFS (https://github.com/rustfs/rustfs) — shared S3-compatible object
 # storage for this repo, analogous to postgres/ being the one shared
-# Postgres instance. Other stacks that need object storage (currently just
-# plane/) join this stack's `hq-rustfs` external network to reach it by
-# hostname "rustfs", and reuse its root RUSTFS_ACCESS_KEY/RUSTFS_SECRET_KEY —
-# RustFS's S3 API has one root identity, not per-app IAM users/roles the way
-# Postgres gets a dedicated CREATE ROLE per app, so unlike
-# postgres/init/10-app-databases.sh there's no per-app credential to
+# Postgres instance. Other stacks that need object storage (currently
+# openproject/ and appflowy/) join this stack's `hq-rustfs` external network
+# to reach it by hostname "rustfs", and reuse its root RUSTFS_ACCESS_KEY/
+# RUSTFS_SECRET_KEY — RustFS's S3 API has one root identity, not per-app IAM
+# users/roles the way Postgres gets a dedicated CREATE ROLE per app, so
+# unlike postgres/init/10-app-databases.sh there's no per-app credential to
 # provision here, only a per-app bucket (see rustfs-bucket-init below).
 #
-# Bring this stack up before any app that depends on it (plane/ today) —
-# its `hq-rustfs` network has to exist for them to join it, same ordering
-# requirement as postgres/.
+# Bring this stack up before any app that depends on it (openproject/,
+# appflowy/) — its `hq-rustfs` network has to exist for them to join it,
+# same ordering requirement as postgres/.
 #
 # Set identical RUSTFS_ACCESS_KEY/RUSTFS_SECRET_KEY values in both this
-# stack's Coolify resource and every consuming app's (e.g. plane/) —
-# same pattern as HINDSIGHT_API_TENANT_API_KEY being kept identical across
-# the Hindsight and Hermes deployments (see README.md).
+# stack's Coolify resource and every consuming app's (openproject/,
+# appflowy/) — same pattern as HINDSIGHT_API_TENANT_API_KEY being kept
+# identical across the Hindsight and Hermes deployments (see README.md).
 
 services:
   # One-shot: RustFS's runtime user is uid/gid 10001 (not root), so the
@@ -41,15 +41,6 @@ services:
     networks:
       default:
       hq-rustfs:
-        # "plane-minio" is Plane's bundled proxy image's own hardcoded
-        # upstream hostname — its nginx.conf.template literally contains
-        # `proxy_pass http://plane-minio:9000/...` with no env var behind
-        # it (confirmed in the image), so it needs this exact alias to
-        # resolve rustfs on the shared network, regardless of what this
-        # service is actually named. See plane/docker-compose.yml's proxy
-        # service comment for the full story.
-        aliases:
-          - plane-minio
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"]
       interval: 15s
@@ -71,8 +62,8 @@ services:
       - |
         set -eu
         mc alias set local http://rustfs:9000 "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
-        mc mb --ignore-existing local/uploads
         mc mb --ignore-existing local/openproject-uploads
+        mc mb --ignore-existing local/appflowy-uploads
     environment:
       RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
       RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY}"

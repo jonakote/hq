@@ -13,25 +13,33 @@
 # Passwords default to the app name for convenience, matching this repo's
 # ${VAR:-default} convention; override via the same-named env var passed to
 # the postgres service before first boot, or after the fact with
-# `ALTER ROLE <app> WITH PASSWORD '...'`.
+# `ALTER ROLE <app> WITH PASSWORD '...'`. This older default-password
+# convention is superseded for new services (see appflowy/openproject notes
+# below) — kept here only for hindsight/privatebin, which predate the
+# no-default-credential rule.
 #
-# plane/ is the one exception: its role name is configurable via
-# PLANE_DB_USER (shared with its RabbitMQ credential — see
-# plane/docker-compose.yml's header comment) rather than a fixed "plane"
-# literal, so this script creates whatever role name PLANE_DB_USER
-# resolves to. Set PLANE_DB_USER to a NEW name before first boot — never
-# the name of an existing role in this instance (especially not the
-# Postgres superuser's own username) — or this script's IF NOT EXISTS
-# check just skips creating anything and plane/ ends up authenticating as
+# openproject/ is the one exception among existing apps: its role name is
+# configurable via OPENPROJECT_DB_USER/OPENPROJECT_DB_PASSWORD rather than a
+# fixed "openproject" literal, so this script creates whatever role name
+# OPENPROJECT_DB_USER resolves to. Set it to a NEW name before first boot —
+# never the name of an existing role in this instance (especially not the
+# Postgres superuser's own username) — or this script's IF NOT EXISTS check
+# just skips creating anything and openproject/ ends up authenticating as
 # that other, unrelated role.
 #
-# openproject/ follows the same configurable-role shape as plane's, via
-# OPENPROJECT_DB_USER/OPENPROJECT_DB_PASSWORD (no RabbitMQ involved there,
-# just the one credential pair) — same collision warning applies: pick a
-# NEW role name, never an existing one.
+# appflowy/ uses a fixed role name "appflowy" (no other service shares this
+# credential) with password from APPFLOWY_DB_PASSWORD — plain ${VAR}, no
+# default, per the no-placeholder-default rule for new services. GoTrue
+# (appflowy's auth component) and AppFlowy Cloud/worker/search/ai all
+# connect to this SAME "appflowy" database (GoTrue keeps its own `auth`
+# schema inside it via `?search_path=auth` on its connection string) rather
+# than each getting a separate database — this mirrors upstream
+# AppFlowy-Cloud's own single-Postgres-instance layout, just pointed at
+# this repo's shared instance instead of an embedded one. appflowy also
+# needs the `vector` extension (AppFlowy's search/AI embeddings), same as
+# hindsight.
 set -euo pipefail
 
-PLANE_ROLE="${PLANE_DB_USER:-plane}"
 OPENPROJECT_ROLE="${OPENPROJECT_DB_USER:-openproject}"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
@@ -43,8 +51,8 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'privatebin') THEN
       CREATE ROLE privatebin WITH LOGIN PASSWORD '${PRIVATEBIN_DB_PASSWORD:-privatebin}';
     END IF;
-    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${PLANE_ROLE}') THEN
-      CREATE ROLE "${PLANE_ROLE}" WITH LOGIN PASSWORD '${PLANE_DB_PASSWORD}';
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'appflowy') THEN
+      CREATE ROLE appflowy WITH LOGIN PASSWORD '${APPFLOWY_DB_PASSWORD}';
     END IF;
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${OPENPROJECT_ROLE}') THEN
       CREATE ROLE "${OPENPROJECT_ROLE}" WITH LOGIN PASSWORD '${OPENPROJECT_DB_PASSWORD}';
@@ -53,7 +61,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   \$\$;
 EOSQL
 
-for db in hindsight privatebin; do
+for db in hindsight privatebin appflowy; do
   exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
     "SELECT 1 FROM pg_database WHERE datname = '${db}'")
   if [ "$exists" != "1" ]; then
@@ -61,16 +69,8 @@ for db in hindsight privatebin; do
   fi
 done
 
-# plane's database name ("plane") is fixed even though its owning role
-# name is configurable (PLANE_DB_USER) — see the comment above.
-exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
-  "SELECT 1 FROM pg_database WHERE datname = 'plane'")
-if [ "$exists" != "1" ]; then
-  createdb --username "$POSTGRES_USER" --owner "$PLANE_ROLE" plane
-fi
-
-# openproject's database name ("openproject") is fixed the same way, with
-# its owning role configurable via OPENPROJECT_DB_USER — see the comment
+# openproject's database name ("openproject") is fixed even though its
+# owning role name is configurable (OPENPROJECT_DB_USER) — see the comment
 # above.
 exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
   "SELECT 1 FROM pg_database WHERE datname = 'openproject'")
@@ -78,6 +78,8 @@ if [ "$exists" != "1" ]; then
   createdb --username "$POSTGRES_USER" --owner "$OPENPROJECT_ROLE" openproject
 fi
 
-# hindsight needs pgvector available in its own database specifically.
+# hindsight and appflowy both need pgvector available in their own database.
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname hindsight \
+  -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname appflowy \
   -c 'CREATE EXTENSION IF NOT EXISTS vector;'

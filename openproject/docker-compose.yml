@@ -13,8 +13,7 @@
 #     postgres/init/10-app-databases.sh). Bring postgres/ up first.
 #   - Attachments use the shared `hq-rustfs` S3-compatible object storage
 #     (bucket "openproject-uploads", provisioned by rustfs/docker-compose.yml's
-#     rustfs-bucket-init) instead of a local volume — matches plane/'s
-#     pattern. Bring rustfs/ up first.
+#     rustfs-bucket-init) instead of a local volume. Bring rustfs/ up first.
 #   - OPENPROJECT_DIRECT__UPLOADS is explicitly disabled: upstream defaults
 #     this to true for S3-compatible storage, which has the browser PUT
 #     attachments directly to the S3 endpoint — but our endpoint
@@ -27,31 +26,29 @@
 #     already restarts unhealthy containers per its own policy, so this
 #     would just be a second, redundant restart mechanism.
 #   - `cache` (memcached) stays as this stack's own container — ephemeral
-#     cache only, not shared infra in this repo, matching plane's
-#     plane-redis/plane-mq treatment.
+#     cache only, not shared infra in this repo.
 #   - IMAP email-receiving (the `cron` service's only job in this image) is
 #     explicitly disabled by default (IMAP_ENABLED=false) since no mail
 #     server is configured for this stack. Set IMAP_HOST/IMAP_USERNAME/
 #     IMAP_PASSWORD and flip IMAP_ENABLED=true if email-in is needed later.
-#   - SECRET_KEY_BASE is a credential like plane's LIVE_SERVER_SECRET_KEY:
-#     one value, reused by every service below, and must NEVER change once
-#     set — rotating it makes existing sessions and encrypted database
-#     content (e.g. stored OAuth/LDAP credentials) unreadable. No default;
-#     generate once with `openssl rand -hex 64` and keep it in Coolify only.
+#   - SECRET_KEY_BASE is a credential, reused by every service below, and
+#     must NEVER change once set — rotating it makes existing sessions and
+#     encrypted database content (e.g. stored OAuth/LDAP credentials)
+#     unreadable. No default; generate once with `openssl rand -hex 64`
+#     and keep it in Coolify only.
 #   - Health checks: web's upstream check (curl .../health_checks/default on
 #     port 8080) is kept, targeting 127.0.0.1 (not localhost) per this
 #     repo's established IPv6-localhost-resolution pitfall (see
 #     coolify-healthcheck-troubleshooting.md). `proxy` gets the same check
 #     over port 80 (apache forwards every path to `web`) since upstream
 #     doesn't define one for it at all. `worker`/`cron` have no HTTP port —
-#     process-liveness checks via pgrep instead, matching plane's
-#     worker/beat-worker pattern. `seeder` has no healthcheck at all,
-#     matching upstream and plane's migrator — it's a one-shot job that
-#     exits 0 on success and stays stopped; that is NOT a failure. Note:
-#     this repo tried Coolify's `exclude_from_hc: true` extension for
-#     exactly this one-shot-job-shown-as-down cosmetic issue on plane's
-#     migrator and reverted it after confirming it doesn't actually work on
-#     this Coolify version — so `seeder` showing "Exited" in the Coolify
+#     process-liveness checks via pgrep instead. `seeder` has no healthcheck
+#     at all, matching upstream — it's a one-shot job that exits 0 on
+#     success and stays stopped; that is NOT a failure. Note: this repo
+#     tried Coolify's `exclude_from_hc: true` extension for exactly this
+#     one-shot-job-shown-as-down cosmetic issue on a one-shot migrator-style
+#     job and reverted it after confirming it doesn't actually work on this
+#     Coolify version — so `seeder` showing "Exited" in the Coolify
 #     dashboard is expected and not evidence of a real problem.
 #   - Not smoke-tested against a running daemon with a real Postgres/RustFS
 #     behind it in this session (web/worker/cron/seeder healthchecks and
@@ -176,7 +173,8 @@ services:
 
   # Upstream's Apache-based reverse proxy in front of `web` (port 8080).
   # Coolify's managed Traefik terminates TLS and forwards here over plain
-  # HTTP via SERVICE_FQDN_PROXY_80 — matches plane/'s proxy pattern.
+  # HTTP via SERVICE_FQDN_PROXY_80 — same bundled-proxy pattern used by
+  # other multi-container tools in this repo.
   proxy:
     image: openproject/community:13
     command: "./docker/prod/proxy"
