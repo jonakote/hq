@@ -201,6 +201,11 @@
 #     defaults) across every service that reads them. These are fixed
 #     operational choices, not secrets or per-deployment values, and no
 #     longer need a Coolify variable at all.
+#   - Hardcoded APPFLOWY_MCP_PROXY_SUBNET to 172.31.255.0/28, also
+#     upstream's own default -- it's the internal mcp_proxy Docker
+#     network's IPAM range nginx uses to reach appflowy_mcp, not a
+#     per-deployment secret. Only revisit this literal if it ever
+#     collides with another Docker network's subnet on this host.
 
 services:
   gotrue:
@@ -445,7 +450,7 @@ services:
       APPFLOWY_BASE_URL: "${SERVICE_URL_NGINX}"
       APPFLOWY_WEB_URL: "${SERVICE_URL_NGINX}"
       APPFLOWY_REDIS_URI: "redis://redis:6379"
-      APPFLOWY_MCP_TRUSTED_PROXY_CIDRS: "${APPFLOWY_MCP_PROXY_SUBNET}"
+      APPFLOWY_MCP_TRUSTED_PROXY_CIDRS: "172.31.255.0/28"
       APPFLOWY_CORS_ALLOWED_ORIGINS: "${SERVICE_URL_NGINX}"
       APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
       APPFLOWY_GOTRUE_BASE_URL: "http://gotrue:9999"
@@ -540,7 +545,7 @@ networks:
     internal: true
     ipam:
       config:
-        - subnet: "${APPFLOWY_MCP_PROXY_SUBNET}"
+        - subnet: "172.31.255.0/28"
 
 volumes:
   appflowy-redis-data:
