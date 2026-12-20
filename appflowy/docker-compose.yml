@@ -158,6 +158,13 @@
 #     Coolify var (alongside GOTRUE_ADMIN_PASSWORD) since it's a real
 #     per-deployment value, not a toggle. APPFLOWY_DB_USER also stays a
 #     var, as requested, despite being part of the same outage's fix.
+#   - Hardcoded APPFLOWY_DATABASE_MAX_CONNECTIONS to 40 (upstream's own
+#     documented default). Postgres's own default max_connections is ~100
+#     (15 reserved for the superuser), and this instance is shared with
+#     hindsight/privatebin/openproject too, so 40 leaves headroom for the
+#     others rather than one service claiming most of the pool. Raise it
+#     only if this specific deployment's load genuinely needs it and the
+#     shared postgres/ service's own max_connections is raised to match.
 
 services:
   gotrue:
@@ -214,7 +221,7 @@ services:
       APPFLOWY_S3_REGION: "${APPFLOWY_S3_REGION}"
       APPFLOWY_S3_PRESIGNED_URL_ENDPOINT: "${SERVICE_URL_NGINX}/minio-api"
       APPFLOWY_ACCESS_CONTROL: "${APPFLOWY_ACCESS_CONTROL}"
-      APPFLOWY_DATABASE_MAX_CONNECTIONS: "${APPFLOWY_DATABASE_MAX_CONNECTIONS}"
+      APPFLOWY_DATABASE_MAX_CONNECTIONS: "40"
       AI_SERVER_HOST: "ai"
       AI_SERVER_PORT: "5001"
       APPFLOWY_WEB_URL: "${SERVICE_URL_NGINX}"
