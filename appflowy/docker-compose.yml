@@ -109,13 +109,19 @@
 #     wanted later.
 #   - Fixed an out-of-session edit (commit ebc7951, already pushed to
 #     origin under this repo's git identity before this edit) that had
-#     swapped every DATABASE_URL's literal `appflowy` username for
-#     `${APPFLOWY_DB_USER}` -- a var that doesn't exist anywhere in this
-#     compose file or in Coolify, so it silently resolved to blank and
-#     broke every Postgres connection string (gotrue, appflowy_cloud, ai,
-#     appflowy_worker, appflowy_search, appflowy_mcp all affected).
-#     Reverted to the literal `appflowy` username, matching the role name
-#     actually provisioned by postgres/init/10-app-databases.sh.
+#     swapped every DATABASE_URL's literal `appflowy` username for a bare,
+#     undeclared `${APPFLOWY_DB_USER}` reference -- it resolved to blank
+#     and broke every Postgres connection string (gotrue, appflowy_cloud,
+#     ai, appflowy_worker, appflowy_search, appflowy_mcp all affected)
+#     because nothing else defined that var or provisioned a matching role.
+#     Reverted to the literal `appflowy` username at the time.
+#   - APPFLOWY_DB_USER was then reintroduced properly, on request: it's now
+#     a real required var (no default, same as APPFLOWY_DB_PASSWORD) in
+#     every DATABASE_URL here, AND postgres/init/10-app-databases.sh was
+#     updated to actually create the Postgres role under that same name
+#     (mirroring OPENPROJECT_DB_USER's existing configurable-role-name
+#     pattern) -- so the two files stay consistent, unlike the earlier
+#     out-of-session edit which only touched this file.
 #   - Removed every remaining var upstream documents as genuinely optional/
 #     blank-safe: GOTRUE_JWT_AUD ("empty preserves the default empty
 #     audience" -- also drops APPFLOWY_GOTRUE_EXPECTED_AUDIENCES on
@@ -154,7 +160,7 @@ services:
       GOTRUE_JWT_ADMIN_GROUP_NAME: "supabase_admin"
       GOTRUE_DB_DRIVER: "postgres"
       API_EXTERNAL_URL: "${SERVICE_URL_NGINX}/gotrue"
-      DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy?search_path=auth"
+      DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy?search_path=auth"
       PORT: "9999"
       GOTRUE_MAILER_URLPATHS_CONFIRMATION: "/gotrue/verify"
       GOTRUE_MAILER_URLPATHS_INVITE: "/gotrue/verify"
@@ -182,7 +188,7 @@ services:
       APPFLOWY_OUTBOUND_OFF: "${APPFLOWY_OUTBOUND_OFF}"
       RUST_LOG: "${RUST_LOG}"
       APPFLOWY_ENVIRONMENT: "production"
-      APPFLOWY_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
       APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
       APPFLOWY_GOTRUE_BASE_URL: "http://gotrue:9999"
       APPFLOWY_S3_USE_MINIO: "true"
@@ -248,7 +254,7 @@ services:
       APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
       APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
       APPFLOWY_S3_REGION: "${APPFLOWY_S3_REGION}"
-      AI_DATABASE_URL: "postgresql+psycopg://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      AI_DATABASE_URL: "postgresql+psycopg://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
       AI_USE_MINIO: "true"
       AI_MINIO_URL: "http://rustfs:9000"
       AI_APPFLOWY_HOST: "${SERVICE_URL_NGINX}"
@@ -280,7 +286,7 @@ services:
       RUST_LOG: "${RUST_LOG}"
       APPFLOWY_ENVIRONMENT: "production"
       APPFLOWY_WORKER_ENVIRONMENT: "production"
-      APPFLOWY_WORKER_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_WORKER_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
       APPFLOWY_WORKER_DATABASE_NAME: "appflowy"
       APPFLOWY_WORKER_IMPORT_TICK_INTERVAL: "30"
       APPFLOWY_S3_USE_MINIO: "true"
@@ -310,7 +316,7 @@ services:
       RUST_LOG: "${RUST_LOG}"
       APPFLOWY_SEARCH_HOST: "[::]"
       APPFLOWY_SEARCH_PORT: "4002"
-      APPFLOWY_SEARCH_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_SEARCH_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
       APPFLOWY_WEB_URL: "${SERVICE_URL_NGINX}"
       APPFLOWY_S3_USE_MINIO: "true"
       APPFLOWY_S3_MINIO_URL: "http://rustfs:9000"
@@ -378,7 +384,7 @@ services:
       APPFLOWY_CORS_ALLOWED_ORIGINS: "${SERVICE_URL_NGINX}"
       APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
       APPFLOWY_GOTRUE_BASE_URL: "http://gotrue:9999"
-      APPFLOWY_DATABASE_URL: "postgres://appflowy:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
       APPFLOWY_S3_USE_MINIO: "true"
       APPFLOWY_S3_MINIO_URL: "http://rustfs:9000"
       APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"

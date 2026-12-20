@@ -27,20 +27,24 @@
 # just skips creating anything and openproject/ ends up authenticating as
 # that other, unrelated role.
 #
-# appflowy/ uses a fixed role name "appflowy" (no other service shares this
-# credential) with password from APPFLOWY_DB_PASSWORD — plain ${VAR}, no
-# default, per the no-placeholder-default rule for new services. GoTrue
-# (appflowy's auth component) and AppFlowy Cloud/worker/search/ai all
-# connect to this SAME "appflowy" database (GoTrue keeps its own `auth`
-# schema inside it via `?search_path=auth` on its connection string) rather
-# than each getting a separate database — this mirrors upstream
-# AppFlowy-Cloud's own single-Postgres-instance layout, just pointed at
-# this repo's shared instance instead of an embedded one. appflowy also
-# needs the `vector` extension (AppFlowy's search/AI embeddings), same as
-# hindsight.
+# appflowy/'s role name is configurable via APPFLOWY_DB_USER — plain ${VAR},
+# no default, per the no-placeholder-default rule for new services (unlike
+# OPENPROJECT_DB_USER below, which predates that rule and keeps a sane
+# default). Its password (APPFLOWY_DB_PASSWORD) follows the same rule. No
+# other service shares this role. GoTrue (appflowy's auth component) and
+# AppFlowy Cloud/worker/search/ai all connect to this SAME "appflowy"
+# database (GoTrue keeps its own `auth` schema inside it via
+# `?search_path=auth` on its connection string) rather than each getting a
+# separate database — this mirrors upstream AppFlowy-Cloud's own
+# single-Postgres-instance layout, just pointed at this repo's shared
+# instance instead of an embedded one. The database name itself stays the
+# fixed literal "appflowy" even though the owning role name is configurable
+# — same pattern as openproject/ below. appflowy also needs the `vector`
+# extension (AppFlowy's search/AI embeddings), same as hindsight.
 set -euo pipefail
 
 OPENPROJECT_ROLE="${OPENPROJECT_DB_USER:-openproject}"
+APPFLOWY_ROLE="${APPFLOWY_DB_USER}"
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   DO \$\$
@@ -51,8 +55,8 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'privatebin') THEN
       CREATE ROLE privatebin WITH LOGIN PASSWORD '${PRIVATEBIN_DB_PASSWORD:-privatebin}';
     END IF;
-    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'appflowy') THEN
-      CREATE ROLE appflowy WITH LOGIN PASSWORD '${APPFLOWY_DB_PASSWORD}';
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${APPFLOWY_ROLE}') THEN
+      CREATE ROLE "${APPFLOWY_ROLE}" WITH LOGIN PASSWORD '${APPFLOWY_DB_PASSWORD}';
     END IF;
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${OPENPROJECT_ROLE}') THEN
       CREATE ROLE "${OPENPROJECT_ROLE}" WITH LOGIN PASSWORD '${OPENPROJECT_DB_PASSWORD}';
@@ -61,13 +65,21 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   \$\$;
 EOSQL
 
-for db in hindsight privatebin appflowy; do
+for db in hindsight privatebin; do
   exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
     "SELECT 1 FROM pg_database WHERE datname = '${db}'")
   if [ "$exists" != "1" ]; then
     createdb --username "$POSTGRES_USER" --owner "$db" "$db"
   fi
 done
+
+# appflowy's database name ("appflowy") is fixed even though its owning
+# role name is configurable (APPFLOWY_DB_USER) — see the comment above.
+exists=$(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -tAc \
+  "SELECT 1 FROM pg_database WHERE datname = 'appflowy'")
+if [ "$exists" != "1" ]; then
+  createdb --username "$POSTGRES_USER" --owner "$APPFLOWY_ROLE" appflowy
+fi
 
 # openproject's database name ("openproject") is fixed even though its
 # owning role name is configurable (OPENPROJECT_DB_USER) — see the comment

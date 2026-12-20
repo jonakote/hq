@@ -73,8 +73,12 @@ own bundled `nginx` reverse proxy (the one service with a Coolify domain —
 `SERVICE_FQDN_NGINX_80`), matching the bundled-proxy pattern used by other
 multi-container tools in this repo; nginx also reaches `appflowy_mcp` over
 an isolated `mcp_proxy` network so nothing else can. It joins both
-`hq-postgres` (role/db "appflowy") and `hq-rustfs` (bucket
-"appflowy-uploads") — bring `postgres/` and `rustfs/` up first.
+`hq-postgres` and `hq-rustfs` (bucket "appflowy-uploads") — bring
+`postgres/` and `rustfs/` up first. Its Postgres role name is configurable
+via `APPFLOWY_DB_USER` (same configurable-role-name pattern as
+`OPENPROJECT_DB_USER`) — `postgres/init/10-app-databases.sh` creates
+whatever role that resolves to; the database itself stays the fixed name
+"appflowy" either way.
 
 Every configurable value is a plain `${VAR}` with no default — Coolify is
 the secret mechanism, so every one of them (GoTrue credentials, the
