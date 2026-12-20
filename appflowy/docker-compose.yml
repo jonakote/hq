@@ -91,6 +91,16 @@
 #     page) with no restart required and no env var involved once an admin
 #     saves a setting there. Configure them from inside AppFlowy after
 #     first deploy instead of in Coolify.
+#   - Also removed, for a different reason: GOTRUE_SMTP_MAX_FREQUENCY,
+#     APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS, SIGNUP_WHITELIST_ENABLED,
+#     GUEST_INVITES_REQUIRE_ADMIN_APPROVAL, APPFLOWY_KEYWORD_SEARCH_ENABLED.
+#     None of these five appear in upstream's own deploy.env (checked
+#     directly against the file in this repo's main branch) -- they aren't
+#     part of the documented configuration surface, so rather than ship
+#     undocumented knobs guessed from an earlier session, they're dropped
+#     and the services' own internal defaults apply. If one of these turns
+#     out to be a real, needed setting, confirm it against the actual
+#     appflowy_cloud/appflowy_search/GoTrue source before re-adding it.
 
 services:
   gotrue:
@@ -122,7 +132,6 @@ services:
       GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: "/gotrue/verify"
       GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: "${GOTRUE_MAILER_TEMPLATES_MAGIC_LINK}"
       GOTRUE_SMTP_ADMIN_EMAIL: "${GOTRUE_SMTP_ADMIN_EMAIL}"
-      GOTRUE_SMTP_MAX_FREQUENCY: "${GOTRUE_SMTP_MAX_FREQUENCY}"
       GOTRUE_RATE_LIMIT_EMAIL_SENT: "${GOTRUE_RATE_LIMIT_EMAIL_SENT}"
       GOTRUE_MAILER_AUTOCONFIRM: "${GOTRUE_MAILER_AUTOCONFIRM}"
       GOTRUE_EXTERNAL_GOOGLE_ENABLED: "${GOTRUE_EXTERNAL_GOOGLE_ENABLED}"
@@ -187,9 +196,6 @@ services:
       ASSEMBLYAI_STREAMING_API_BASE: "${ASSEMBLYAI_STREAMING_API_BASE}"
       APPFLOWY_SEARCH_ENABLED: "true"
       APPFLOWY_SEARCH_SERVICE_URL: "http://appflowy_search:4002"
-      APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS: "${APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS}"
-      SIGNUP_WHITELIST_ENABLED: "${SIGNUP_WHITELIST_ENABLED}"
-      GUEST_INVITES_REQUIRE_ADMIN_APPROVAL: "${GUEST_INVITES_REQUIRE_ADMIN_APPROVAL}"
     expose:
       - "8000"
     networks:
@@ -315,7 +321,6 @@ services:
       APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
       APPFLOWY_S3_REGION: "${APPFLOWY_S3_REGION}"
       APPFLOWY_BACKGROUND_INDEXER_ENABLED: "true"
-      APPFLOWY_KEYWORD_SEARCH_ENABLED: "${APPFLOWY_KEYWORD_SEARCH_ENABLED}"
       APPFLOWY_KEYWORD_WORKER_ENABLED: "true"
       APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
     volumes:
@@ -393,7 +398,6 @@ services:
       APPFLOWY_S3_REGION: "${APPFLOWY_S3_REGION}"
       APPFLOWY_S3_PRESIGNED_URL_ENDPOINT: "${SERVICE_URL_NGINX}/minio-api"
       APPFLOWY_SEARCH_SERVICE_URL: "http://appflowy_search:4002"
-      APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS: "${APPFLOWY_SEARCH_REQUEST_TIMEOUT_SECS}"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8002/api/ready"]
       interval: 5s
