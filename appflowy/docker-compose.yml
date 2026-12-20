@@ -142,6 +142,22 @@
 #     general settings, the MCP proxy subnet (needed for Docker's network
 #     IPAM even if MCP itself is never used), the websocket URL, and the
 #     Coolify-generated nginx domain.
+#   - Root-caused and fixed a live outage on jonakote.com's deployed
+#     stack: GOTRUE_DISABLE_SIGNUP, GOTRUE_MAILER_AUTOCONFIRM,
+#     GOTRUE_SAML_ENABLED, GOTRUE_JWT_EXP, GOTRUE_RATE_LIMIT_EMAIL_SENT
+#     were all sitting as blank strings in Coolify (confirmed via
+#     `docker inspect` on the running gotrue container) -- GoTrue can't
+#     parse an empty string into a bool/int, so it refused to start
+#     ("could not load its configuration", reason deliberately redacted),
+#     and every other service sat at `Created` waiting on its healthcheck.
+#     Per request, hardcoded these five directly as literals instead of
+#     leaving them as Coolify vars -- they're fixed operational choices for
+#     this deployment, not secrets: sign-up open, no email confirmation
+#     required (no SMTP configured), SAML off, a 7-day JWT lifetime, and a
+#     100/minute GoTrue email rate limit. GOTRUE_ADMIN_EMAIL stays a
+#     Coolify var (alongside GOTRUE_ADMIN_PASSWORD) since it's a real
+#     per-deployment value, not a toggle. APPFLOWY_DB_USER also stays a
+#     var, as requested, despite being part of the same outage's fix.
 
 services:
   gotrue:
@@ -152,11 +168,11 @@ services:
       GOTRUE_ADMIN_PASSWORD: "${GOTRUE_ADMIN_PASSWORD}"
       GOTRUE_API_REQUEST_ID_HEADER: "X-Request-Id"
       GOTRUE_CORS_ALLOWED_HEADERS: "X-Request-Id"
-      GOTRUE_DISABLE_SIGNUP: "${GOTRUE_DISABLE_SIGNUP}"
+      GOTRUE_DISABLE_SIGNUP: "false"
       GOTRUE_SITE_URL: "appflowy-flutter://"
       GOTRUE_URI_ALLOW_LIST: "**"
       GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
-      GOTRUE_JWT_EXP: "${GOTRUE_JWT_EXP}"
+      GOTRUE_JWT_EXP: "604800"
       GOTRUE_JWT_ADMIN_GROUP_NAME: "supabase_admin"
       GOTRUE_DB_DRIVER: "postgres"
       API_EXTERNAL_URL: "${SERVICE_URL_NGINX}/gotrue"
@@ -166,9 +182,9 @@ services:
       GOTRUE_MAILER_URLPATHS_INVITE: "/gotrue/verify"
       GOTRUE_MAILER_URLPATHS_RECOVERY: "/gotrue/verify"
       GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: "/gotrue/verify"
-      GOTRUE_RATE_LIMIT_EMAIL_SENT: "${GOTRUE_RATE_LIMIT_EMAIL_SENT}"
-      GOTRUE_MAILER_AUTOCONFIRM: "${GOTRUE_MAILER_AUTOCONFIRM}"
-      GOTRUE_SAML_ENABLED: "${GOTRUE_SAML_ENABLED}"
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "100"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_SAML_ENABLED: "false"
     expose:
       - "9999"
     networks:
