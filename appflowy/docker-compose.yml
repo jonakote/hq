@@ -176,6 +176,24 @@
 #     Hardcoded all three as literals (same category as the `postgres`
 #     hostname elsewhere in this file) since it's fixed internal wiring,
 #     not something to configure per deployment.
+#   - appflowy_mcp and appflowy_search were missing the same Redis wiring
+#     (confirmed via their own "Connection refused" crash logs on
+#     jonakote.com) -- appflowy_mcp reuses the SAME APPFLOWY_REDIS_URI as
+#     appflowy_cloud (confirmed against upstream's own generated
+#     docker-swarm/docker-stack.yml, which lists it verbatim on the mcp
+#     service); appflowy_search gets its own APPFLOWY_SEARCH_REDIS_URL,
+#     same naming pattern as its APPFLOWY_SEARCH_DATABASE_URL. Both
+#     hardcoded to redis://redis:6379 for the same reason as the other
+#     three.
+#   - Fixed two broken healthchecks (admin_frontend and appflowy_web) that
+#     used `bash -c "exec 3<>/dev/tcp/..."` -- confirmed via `docker exec`
+#     that neither image ships bash, only /bin/sh, node, and wget (which
+#     both images DO have). Both were permanently failing their
+#     healthcheck with "bash: executable file not found in $PATH" even
+#     though the app inside was running fine. Switched both to
+#     `wget --spider`, which both images support. appflowy_search's own
+#     bash-based healthcheck is untouched -- that image genuinely does
+#     ship bash, confirmed the same way.
 
 services:
   gotrue:
@@ -271,10 +289,11 @@ services:
       appflowy_cloud:
         condition: service_healthy
     healthcheck:
-      # No documented HTTP health path upstream for this image -- a raw TCP
-      # connect to its own listening port is the safest check that can't
-      # chase a guessed path into a false-negative 404.
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3000"]
+      # No documented HTTP health path upstream for this image, and it has
+      # no bash -- only /bin/sh, node, and wget. wget --spider does a
+      # HEAD-only request against the root path, which is enough to prove
+      # the Next.js server is actually listening and responding.
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -354,6 +373,7 @@ services:
       APPFLOWY_SEARCH_HOST: "[::]"
       APPFLOWY_SEARCH_PORT: "4002"
       APPFLOWY_SEARCH_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
+      APPFLOWY_SEARCH_REDIS_URL: "redis://redis:6379"
       APPFLOWY_WEB_URL: "${SERVICE_URL_NGINX}"
       APPFLOWY_S3_USE_MINIO: "true"
       APPFLOWY_S3_MINIO_URL: "http://rustfs:9000"
@@ -417,6 +437,7 @@ services:
       APPFLOWY_MCP_BASE_URL: "${SERVICE_URL_NGINX}"
       APPFLOWY_BASE_URL: "${SERVICE_URL_NGINX}"
       APPFLOWY_WEB_URL: "${SERVICE_URL_NGINX}"
+      APPFLOWY_REDIS_URI: "redis://redis:6379"
       APPFLOWY_MCP_TRUSTED_PROXY_CIDRS: "${APPFLOWY_MCP_PROXY_SUBNET}"
       APPFLOWY_CORS_ALLOWED_ORIGINS: "${SERVICE_URL_NGINX}"
       APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
@@ -455,7 +476,7 @@ services:
     expose:
       - "80"
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:80/"]
       interval: 15s
       timeout: 5s
       retries: 5
