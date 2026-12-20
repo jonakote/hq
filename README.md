@@ -84,12 +84,12 @@ Every configurable value is a plain `${VAR}` with no default — Coolify is
 the secret mechanism, so every one of them (GoTrue credentials, the
 appflowy DB password, SMTP, OAuth, AI keys, MCP settings, etc.) must be set
 there explicitly before the stack will start cleanly.
-`APPFLOWY_WEBSOCKET_BASE_URL` needs to be set by hand to the same domain
-Coolify generates for `nginx`, with the `wss://` scheme and `/ws/v2` path —
-Coolify's magic `SERVICE_URL_*` vars only produce the `https://` form, so
-this one var can't be derived automatically. See
-`appflowy/docker-compose.yml`'s header comment for the full list of
-adaptations from upstream.
+The websocket URL AppFlowy Web needs no manual var at all: it's built as
+`wss://${SERVICE_FQDN_NGINX_80}/ws/v2` directly in the compose file, reusing
+the same magic FQDN var that `nginx`'s own `SERVICE_FQDN_NGINX_80` entry
+resolves, just with the `wss://` scheme Coolify's `SERVICE_URL_*` vars can't
+produce on their own. See `appflowy/docker-compose.yml`'s header comment for
+the full list of adaptations from upstream.
 
 
 ## Shared memory across agents
