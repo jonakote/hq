@@ -196,6 +196,11 @@
 #     `wget --spider`, which both images support. appflowy_search's own
 #     bash-based healthcheck is untouched -- that image genuinely does
 #     ship bash, confirmed the same way.
+#   - Hardcoded RUST_LOG=info, APPFLOWY_ACCESS_CONTROL=true, and
+#     APPFLOWY_OUTBOUND_OFF=false directly (upstream's own documented
+#     defaults) across every service that reads them. These are fixed
+#     operational choices, not secrets or per-deployment values, and no
+#     longer need a Coolify variable at all.
 
 services:
   gotrue:
@@ -239,8 +244,8 @@ services:
     image: appflowyinc/appflowy_cloud:0.23.2@sha256:4bbcb4040d2fc2bed0e98f35df7346a29b88d5f7e560b919d15c18249a47c2c0
     restart: unless-stopped
     environment:
-      APPFLOWY_OUTBOUND_OFF: "${APPFLOWY_OUTBOUND_OFF}"
-      RUST_LOG: "${RUST_LOG}"
+      APPFLOWY_OUTBOUND_OFF: "false"
+      RUST_LOG: "info"
       APPFLOWY_ENVIRONMENT: "production"
       APPFLOWY_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
       APPFLOWY_GOTRUE_JWT_SECRET: "${GOTRUE_JWT_SECRET}"
@@ -251,7 +256,7 @@ services:
       APPFLOWY_S3_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
       APPFLOWY_S3_REGION: "${APPFLOWY_S3_REGION}"
       APPFLOWY_S3_PRESIGNED_URL_ENDPOINT: "${SERVICE_URL_NGINX}/minio-api"
-      APPFLOWY_ACCESS_CONTROL: "${APPFLOWY_ACCESS_CONTROL}"
+      APPFLOWY_ACCESS_CONTROL: "true"
       APPFLOWY_DATABASE_MAX_CONNECTIONS: "40"
       APPFLOWY_REDIS_URI: "redis://redis:6379"
       AI_SERVER_HOST: "ai"
@@ -305,7 +310,7 @@ services:
     image: appflowyinc/appflowy_ai:0.23.2@sha256:ec1f6219d050264b0e8df12397b55a6cf6d69408df35822cd253f108b0862adb
     restart: unless-stopped
     environment:
-      APPFLOWY_OUTBOUND_OFF: "${APPFLOWY_OUTBOUND_OFF}"
+      APPFLOWY_OUTBOUND_OFF: "false"
       AI_SERVER_PORT: "5001"
       AI_REDIS_URL: "redis://redis:6379"
       APPFLOWY_S3_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
@@ -339,8 +344,8 @@ services:
     image: appflowyinc/appflowy_worker:0.23.2@sha256:9a5b8903b17ee2095ea7a4a57150b440a3c4c94f1264e6b72add689f7d421542
     restart: unless-stopped
     environment:
-      APPFLOWY_OUTBOUND_OFF: "${APPFLOWY_OUTBOUND_OFF}"
-      RUST_LOG: "${RUST_LOG}"
+      APPFLOWY_OUTBOUND_OFF: "false"
+      RUST_LOG: "info"
       APPFLOWY_ENVIRONMENT: "production"
       APPFLOWY_WORKER_ENVIRONMENT: "production"
       APPFLOWY_WORKER_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
@@ -370,8 +375,8 @@ services:
     image: appflowyinc/appflowy_search:0.23.2@sha256:beaff6094ab2970ea0c66dabefa5fed4fa05270faea9552962705bb55646e05e
     restart: unless-stopped
     environment:
-      APPFLOWY_OUTBOUND_OFF: "${APPFLOWY_OUTBOUND_OFF}"
-      RUST_LOG: "${RUST_LOG}"
+      APPFLOWY_OUTBOUND_OFF: "false"
+      RUST_LOG: "info"
       APPFLOWY_SEARCH_HOST: "[::]"
       APPFLOWY_SEARCH_PORT: "4002"
       APPFLOWY_SEARCH_DATABASE_URL: "postgres://${APPFLOWY_DB_USER}:${APPFLOWY_DB_PASSWORD}@postgres:5432/appflowy"
@@ -432,8 +437,8 @@ services:
       mcp_proxy:
         aliases: [mcp-ingress]
     environment:
-      APPFLOWY_OUTBOUND_OFF: "${APPFLOWY_OUTBOUND_OFF}"
-      RUST_LOG: "${RUST_LOG}"
+      APPFLOWY_OUTBOUND_OFF: "false"
+      RUST_LOG: "info"
       APPFLOWY_APPLICATION_HOST: "[::]"
       APPFLOWY_APPLICATION_PORT: "8002"
       APPFLOWY_MCP_BASE_URL: "${SERVICE_URL_NGINX}"
