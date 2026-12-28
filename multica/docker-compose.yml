@@ -74,12 +74,12 @@ services:
       # multica-backend` ("[DEV] Verification code for ...").
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
-      SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: 25
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
       SMTP_USERNAME: ${SMTP_USERNAME}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL}
-      SMTP_TLS: ${SMTP_TLS}
+      SMTP_TLS: STARTTLS
       SMTP_TLS_INSECURE: false
       # Self-hosted Git provider integration (Forgejo/Gitea/GitLab). On by
       # default for self-host (upstream's own compose file sets this too);
