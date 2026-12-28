@@ -58,11 +58,10 @@ services:
       # capability HMACs. Generate with `openssl rand -hex 32`.
       JWT_SECRET: ${JWT_SECRET}
       APP_ENV: production
-      # Public HTTPS origin of multica-frontend (set once its own
-      # SERVICE_FQDN_MULTICA_FRONTEND_3000 domain is known in Coolify).
-      FRONTEND_ORIGIN: ${SERVICE_URL_MULTICA}
-      CORS_ALLOWED_ORIGINS: ${SERVICE_URL_MULTICA}
-      MULTICA_APP_URL: ${SERVICE_URL_MULTICA}
+      # Public HTTPS origin of multica-frontend (its own SERVICE_FQDN below).
+      FRONTEND_ORIGIN: ${SERVICE_URL_MULTICA_FRONTEND}
+      CORS_ALLOWED_ORIGINS: ${SERVICE_URL_MULTICA_FRONTEND}
+      MULTICA_APP_URL: ${SERVICE_URL_MULTICA_FRONTEND}
       # Public HTTPS origin of THIS service (its own SERVICE_FQDN below) —
       # used to mint absolute webhook URLs for autopilot triggers.
       MULTICA_PUBLIC_URL: ${SERVICE_URL_MULTICA_BACKEND}
