@@ -16,7 +16,6 @@ the host/Portainer level.
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Open-source self-hosted AI agent management/orchestration platform. |
-| `openproject/` | [OpenProject](https://github.com/opf/openproject) | OpenProject Community Edition — open-source project management. |
 | `multica/` | [Multica](https://github.com/multica-ai/multica) | Self-hosted team workspace server for AI coding agents (web + API). |
 | `rustfs/` | [RustFS](https://github.com/rustfs/rustfs) | **Shared** S3-compatible object storage — see below. |
 
@@ -24,7 +23,7 @@ the host/Portainer level.
 
 `postgres/` is the one shared database instance every other multi-container
 tool connects to, rather than each running its own embedded Postgres.
-`hindsight/` and `privatebin/` and `paperclip/` and `openproject/` and
+`hindsight/` and `privatebin/` and `paperclip/` and
 `multica/` all join its `hq-postgres` external Docker network and
 connect to it by the hostname `postgres`, using a dedicated role + database
 each (provisioned by `postgres/init/10-app-databases.sh` — see that file for
@@ -41,9 +40,11 @@ its own embedded database: join `hq-postgres`, add its role/db to
 ## Shared RustFS
 
 `rustfs/` is the one shared S3-compatible object storage instance for tools
-that need it, mirroring the Postgres pattern above. `openproject/` joins
-its `hq-rustfs` external Docker network and reaches it by
-the hostname `rustfs`. Unlike Postgres, RustFS's S3 API has a single root
+that need it, mirroring the Postgres pattern above. No stack in this repo
+currently joins its `hq-rustfs` external Docker network (its former
+consumers, `openproject/` and `appflowy/`, were both removed) — it's kept
+running as shared infra for the next multi-container tool that needs it.
+Unlike Postgres, RustFS's S3 API has a single root
 identity rather than per-app IAM roles, so every consuming app reuses the
 same root `RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` — set identical values in
 both the `rustfs/` Coolify resource and each consumer's, the same way

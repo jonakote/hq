@@ -1,21 +1,21 @@
 # RustFS (https://github.com/rustfs/rustfs) — shared S3-compatible object
 # storage for this repo, analogous to postgres/ being the one shared
-# Other stacks that need object storage (currently
-# openproject/) join this stack's `hq-rustfs` external network
-# to reach it by hostname "rustfs", and reuse its root RUSTFS_ACCESS_KEY/
-# RUSTFS_SECRET_KEY — RustFS's S3 API has one root identity, not per-app IAM
-# users/roles the way Postgres gets a dedicated CREATE ROLE per app, so
-# unlike postgres/init/10-app-databases.sh there's no per-app credential to
-# provision here, only a per-app bucket (see rustfs-bucket-init below).
+# Postgres instance. No stack in this repo currently joins `hq-rustfs` as a
+# consumer (openproject/ and appflowy/, its former consumers, were both
+# removed) — this stack is kept running as shared infra for the next
+# multi-container tool that needs S3-compatible storage. RustFS's S3 API
+# has one root identity, not per-app IAM users/roles the way Postgres gets
+# a dedicated CREATE ROLE per app, so unlike
+# postgres/init/10-app-databases.sh there's no per-app credential to
+# provision here, only a per-app bucket (see rustfs-bucket-init below,
+# currently empty of app-specific `mc mb` lines).
 #
-# Bring this stack up before any app that depends on it (openproject/)
-# — its `hq-rustfs` network has to exist for them to join it,
-# same ordering requirement as postgres/.
-#
-# Set identical RUSTFS_ACCESS_KEY/RUSTFS_SECRET_KEY values in both this
-# stack's Coolify resource and every consuming app's (openproject/)
-# — same pattern as HINDSIGHT_API_TENANT_API_KEY being kept
-# identical across the Hindsight and Hermes deployments (see README.md).
+# When adding a new consumer: bring this stack up first (its `hq-rustfs`
+# network has to exist for the consumer to join it, same ordering
+# requirement as postgres/), set identical RUSTFS_ACCESS_KEY/
+# RUSTFS_SECRET_KEY values in both this stack's Coolify resource and the
+# consumer's, and add an `mc mb --ignore-existing local/<app>-uploads` line
+# to rustfs-bucket-init's command below.
 
 services:
   # One-shot: RustFS's runtime user is uid/gid 10001 (not root), so the
@@ -51,9 +51,9 @@ services:
   # One-shot: creates each consuming app's bucket on first boot. mc (the
   # MinIO Client) works against any S3-compatible endpoint, RustFS
   # included. restart: on-failure (not "no") so it keeps retrying if
-  # rustfs isn't ready yet on first-ever stack boot, same shape as
-  # openproject's seeder. Extend this one script with a new `mc mb` line
-  # per app's bucket rather than adding a second init service.
+  # rustfs isn't ready yet on first-ever stack boot. Currently has no
+  # `mc mb` lines — add one per app's bucket here when a new consumer
+  # joins `hq-rustfs`, rather than adding a second init service.
   rustfs-bucket-init:
     image: minio/mc:latest
     restart: on-failure
@@ -62,7 +62,6 @@ services:
       - |
         set -eu
         mc alias set local http://rustfs:9000 "$$RUSTFS_ACCESS_KEY" "$$RUSTFS_SECRET_KEY"
-        mc mb --ignore-existing local/openproject-uploads
     environment:
       RUSTFS_ACCESS_KEY: "${RUSTFS_ACCESS_KEY}"
       RUSTFS_SECRET_KEY: "${RUSTFS_SECRET_KEY}"
