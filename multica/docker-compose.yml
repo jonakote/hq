@@ -148,7 +148,7 @@ services:
       # Browser-facing API/WS origin — set to multica-backend's own public
       # HTTPS domain (its SERVICE_FQDN above) once known.
       NEXT_PUBLIC_API_URL: ${SERVICE_URL_MULTICA_BACKEND}
-      NEXT_PUBLIC_WS_URL: ws://${SERVICE_FQDN_MULTICA_BACKEND}
+      NEXT_PUBLIC_WS_URL: wss://${SERVICE_FQDN_MULTICA_BACKEND}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"]
       interval: 15s
