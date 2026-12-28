@@ -48,6 +48,11 @@ services:
       - "8080"
     environment:
       PORT: "8080"
+      # MULTICA_DB_USER must be a role name that does NOT already exist in
+      # the shared postgres/ instance — never set it to that instance's own
+      # POSTGRES_USER (superuser). This repo's postgres/init/10-app-databases.sh
+      # aborts on that collision; see its header comment for why (hit in
+      # production once on this deployment).
       DATABASE_URL: "postgres://${MULTICA_DB_USER}:${MULTICA_DB_PASSWORD}@postgres:5432/multica?sslmode=disable"
       # REQUIRED. Signing key for auth JWTs, daemon JWTs, and attachment URL
       # capability HMACs. Generate with `openssl rand -hex 32`.

@@ -24,9 +24,31 @@
 # shares this role. The database name itself stays the fixed literal
 # "multica" even though the owning role name is configurable. Unlike
 # hindsight, multica does not need the `vector` extension.
+#
+# COLLISION RISK (hit in production on this instance): MULTICA_DB_USER
+# must be a NEW role name, never the name of a role that already exists in
+# this shared Postgres instance — especially never this instance's own
+# superuser (the value of POSTGRES_USER, set on the postgres/ service
+# itself). If it collides, the "IF NOT EXISTS" check below silently skips
+# CREATE ROLE and multica ends up authenticating AS that other role
+# instead of getting its own — on this repo's live deployment,
+# MULTICA_DB_USER was set to the same value as POSTGRES_USER, so any
+# future "rotate multica's DB password" would actually be an
+# `ALTER ROLE` on the Postgres superuser itself. The guard below aborts
+# the whole script rather than let this happen silently again; fix a
+# collision by changing MULTICA_DB_USER in Coolify to an unused name
+# before redeploying, not by editing this script.
 set -euo pipefail
 
 MULTICA_ROLE="${MULTICA_DB_USER}"
+
+if [ "${MULTICA_ROLE}" = "${POSTGRES_USER}" ]; then
+  echo "FATAL: MULTICA_DB_USER ('${MULTICA_ROLE}') is the same as POSTGRES_USER" >&2
+  echo "(this instance's own superuser). Pick a different, unused role name" >&2
+  echo "for MULTICA_DB_USER in Coolify and redeploy — see the comment above" >&2
+  echo "this check for why reusing the superuser's name is unsafe." >&2
+  exit 1
+fi
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
   DO \$\$
