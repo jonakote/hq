@@ -1,0 +1,154 @@
+# Multica (https://github.com/multica-ai/multica) — self-hosted team
+# workspace for AI coding agents (web + API; each user's AI coding tool is
+# driven by a local `multica` CLI + daemon running outside this stack).
+# Resolved from upstream's own docker-compose.selfhost.yml + .env.example
+# (main branch, checked for this addition).
+#
+# Adapted from upstream to this repo's conventions:
+#   - The bundled `postgres` service is dropped; `multica-backend` joins the
+#     shared `hq-postgres` instance instead (role/db "multica" — see
+#     postgres/init/10-app-databases.sh). Bring postgres/ up first.
+#   - No embedded object storage swap needed: without S3 configured, uploads
+#     simply land in the named `multica-backend-uploads` volume (upstream's
+#     own documented fallback), so this stack does not join `hq-rustfs`.
+#   - `ports:` replaced with `expose:` + Coolify `SERVICE_FQDN_*` magic vars
+#     on `multica-backend` (8080) and `multica-frontend` (3000) — this repo
+#     has no reverse proxy of its own; Coolify's own Traefik handles that.
+#   - Every var that must hold a real secret/identity is a plain `${VAR}`
+#     with no default and no `:?` validation message, per this repo's
+#     convention — Coolify is the secret mechanism. `JWT_SECRET` in
+#     particular: generate with `openssl rand -hex 32`, set once, and never
+#     rotate after real users exist (rotating invalidates every session).
+#   - Trimmed per the "classifying env vars" rule: dropped vars upstream
+#     ships blank/off by default for optional integrations not requested
+#     here (Google OAuth, GitHub App, chat-bot integrations for
+#     Lark/Slack/DingTalk/WeCom/Telegram, server-side LLM assist layer,
+#     passkeys/2FA secret, S3/CloudFront, replica DB, Redis-backed rate
+#     limiting, feature flags, metrics). Add any of these back as plain
+#     ${VAR}s if the feature is wanted later — see upstream's .env.example
+#     for the full reference list.
+#   - Kept: core auth (JWT_SECRET), email verification delivery (Resend or
+#     SMTP — without either, verification codes only print to
+#     `multica-backend`'s logs, fine for a single-operator instance but not
+#     for a team), signup scope (ALLOW_SIGNUP), the self-host-only VCS
+#     integration (Forgejo/Gitea/GitLab repo connections, on by default
+#     upstream for self-host), telemetry opt-out (DO_NOT_TRACK), and the
+#     optional `collab` service for live Doc co-editing (off unless
+#     COLLAB_SECRET is set AND the stack is brought up with
+#     `--profile collab` / `COMPOSE_PROFILES=collab`).
+#   - NEVER set MULTICA_DEV_VERIFICATION_CODE here — it is a fixed login
+#     code for local testing only and is unsafe on any reachable instance;
+#     deliberately omitted entirely rather than left blank.
+
+services:
+  multica-backend:
+    image: ${MULTICA_BACKEND_IMAGE:-ghcr.io/multica-ai/multica-backend}:${MULTICA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      SERVICE_FQDN_MULTICA_BACKEND_8080: ""
+      PORT: "8080"
+      DATABASE_URL: "postgres://${MULTICA_DB_USER}:${MULTICA_DB_PASSWORD}@postgres:5432/multica?sslmode=disable"
+      # REQUIRED. Signing key for auth JWTs, daemon JWTs, and attachment URL
+      # capability HMACs. Generate with `openssl rand -hex 32`.
+      JWT_SECRET: ${JWT_SECRET}
+      APP_ENV: production
+      # Public HTTPS origin of multica-frontend (set once its own
+      # SERVICE_FQDN_MULTICA_FRONTEND_3000 domain is known in Coolify).
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${FRONTEND_ORIGIN}}
+      MULTICA_APP_URL: ${MULTICA_APP_URL:-${FRONTEND_ORIGIN}}
+      # Public HTTPS origin of THIS service (its own SERVICE_FQDN below) —
+      # used to mint absolute webhook URLs for autopilot triggers.
+      MULTICA_PUBLIC_URL: ${MULTICA_PUBLIC_URL:-}
+      # Set to "false" to require an invite/allowlist entry instead of open
+      # signup once the workspace roster is settled.
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+      # Email delivery for verification codes — set ONE of these two blocks.
+      # Without either, codes only appear in `docker compose logs
+      # multica-backend` ("[DEV] Verification code for ...").
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-noreply@multica.ai}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-25}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      SMTP_TLS_INSECURE: ${SMTP_TLS_INSECURE:-false}
+      # Self-hosted Git provider integration (Forgejo/Gitea/GitLab). On by
+      # default for self-host (upstream's own compose file sets this too);
+      # needs MULTICA_VCS_SECRET_KEY to actually work.
+      MULTICA_VCS_INTEGRATION_ENABLED: ${MULTICA_VCS_INTEGRATION_ENABLED:-true}
+      MULTICA_VCS_SECRET_KEY: ${MULTICA_VCS_SECRET_KEY:-}
+      # Live Doc co-editing — enable the `collab` service below (profile
+      # "collab") together with this.
+      COLLAB_SECRET: ${COLLAB_SECRET:-}
+      COLLAB_INTERNAL_URL: ${COLLAB_INTERNAL_URL:-${COLLAB_SECRET:+http://multica-collab:8095}}
+      # Set to 1/true to stop the daily anonymous deployment telemetry
+      # snapshot (see upstream SELF_HOSTING.md for exactly what it sends).
+      DO_NOT_TRACK: ${DO_NOT_TRACK:-}
+    volumes:
+      - multica-backend-uploads:/app/data/uploads
+    networks:
+      default:
+      hq-postgres:
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/readyz | grep -q '\"status\":\"ok\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Optional: live co-editing for Workspace Docs. Only starts with
+  # `docker compose --profile collab up -d` (or COMPOSE_PROFILES=collab),
+  # together with COLLAB_SECRET set above. No published port — editors
+  # reach it through multica-backend's own /collab WebSocket. Every open
+  # doc lives in this process's memory: run exactly one.
+  multica-collab:
+    image: ${MULTICA_COLLAB_IMAGE:-ghcr.io/multica-ai/multica-collab}:${MULTICA_IMAGE_TAG:-latest}
+    profiles: ["collab"]
+    restart: unless-stopped
+    depends_on:
+      - multica-backend
+    environment:
+      COLLAB_SECRET: ${COLLAB_SECRET:-}
+      MULTICA_API_URL: "http://multica-backend:8096"
+      COLLAB_PORT: "8095"
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8095"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  multica-frontend:
+    image: ${MULTICA_WEB_IMAGE:-ghcr.io/multica-ai/multica-web}:${MULTICA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      - multica-backend
+    expose:
+      - "3000"
+    environment:
+      SERVICE_FQDN_MULTICA_FRONTEND_3000: ""
+      HOSTNAME: "0.0.0.0"
+      REMOTE_API_URL: "http://multica-backend:8080"
+      # Browser-facing API/WS origin — set to multica-backend's own public
+      # HTTPS domain (its SERVICE_FQDN above) once known.
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  hq-postgres:
+    external: true
+
+volumes:
+  multica-backend-uploads:

@@ -16,16 +16,16 @@ the host/Portainer level.
 | `hindsight/` | [Hindsight](https://github.com/vectorize-io/hindsight) | Long-term memory engine for AI agents (retain/recall/reflect). |
 | `privatebin/` | [PrivateBin](https://github.com/PrivateBin) | Self-hosted, zero-knowledge-encrypted pastebin — our Hastebin alternative. |
 | `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Open-source self-hosted AI agent management/orchestration platform. |
-| `appflowy/` | [AppFlowy](https://github.com/AppFlowy-IO/AppFlowy-Cloud) | AppFlowy Cloud — open-source, self-hostable Notion-style workspace/collaboration platform. |
 | `openproject/` | [OpenProject](https://github.com/opf/openproject) | OpenProject Community Edition — open-source project management. |
+| `multica/` | [Multica](https://github.com/multica-ai/multica) | Self-hosted team workspace server for AI coding agents (web + API). |
 | `rustfs/` | [RustFS](https://github.com/rustfs/rustfs) | **Shared** S3-compatible object storage — see below. |
 
 ## Shared Postgres
 
 `postgres/` is the one shared database instance every other multi-container
 tool connects to, rather than each running its own embedded Postgres.
-`hindsight/` and `privatebin/` and `paperclip/` and `appflowy/` and
-`openproject/` all join its `hq-postgres` external Docker network and
+`hindsight/` and `privatebin/` and `paperclip/` and `openproject/` and
+`multica/` all join its `hq-postgres` external Docker network and
 connect to it by the hostname `postgres`, using a dedicated role + database
 each (provisioned by `postgres/init/10-app-databases.sh` — see that file for
 what to run by hand if the instance already existed before this was added).
@@ -41,8 +41,8 @@ its own embedded database: join `hq-postgres`, add its role/db to
 ## Shared RustFS
 
 `rustfs/` is the one shared S3-compatible object storage instance for tools
-that need it, mirroring the Postgres pattern above. `appflowy/` and
-`openproject/` join its `hq-rustfs` external Docker network and reach it by
+that need it, mirroring the Postgres pattern above. `openproject/` joins
+its `hq-rustfs` external Docker network and reaches it by
 the hostname `rustfs`. Unlike Postgres, RustFS's S3 API has a single root
 identity rather than per-app IAM roles, so every consuming app reuses the
 same root `RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` — set identical values in
@@ -56,41 +56,36 @@ one-shot service — add a line there for a new app's bucket, the same way
 **Bring `rustfs/` up first** (or at least once) before any of the above —
 the `hq-rustfs` network has to exist for them to join it.
 
-## AppFlowy Cloud
+## Multica
 
-`appflowy/` is AppFlowy's self-hosted backend (the actively maintained
-[AppFlowy-SelfHost-Commercial](https://github.com/AppFlowy-IO/AppFlowy-SelfHost-Commercial)
-distribution — open-core, Free Tier: 1 user seat, up to 3 guest editors,
-unlimited workspaces, no card required; the older `AppFlowy-Cloud` repo is
-archived and not used here). GoTrue handles auth, `appflowy_cloud` is the
-main API/realtime-collab service, `admin_frontend` serves the `/console`
-admin UI, `ai`/`appflowy_worker`/`appflowy_search` handle AI
-features/background jobs/search indexing, `appflowy_mcp` lets AI apps
-(Claude/ChatGPT/Cursor) connect to a workspace (needs a paid One/Team/
-Enterprise license to activate — ships inert on the Free Tier), and
-`appflowy_web` serves the web client. All of them sit behind this stack's
-own bundled `nginx` reverse proxy (the one service with a Coolify domain —
-`SERVICE_FQDN_NGINX_80`), matching the bundled-proxy pattern used by other
-multi-container tools in this repo; nginx also reaches `appflowy_mcp` over
-an isolated `mcp_proxy` network so nothing else can. It joins both
-`hq-postgres` and `hq-rustfs` (bucket "appflowy-uploads") — bring
-`postgres/` and `rustfs/` up first. Its Postgres role name is configurable
-via `APPFLOWY_DB_USER` (same configurable-role-name pattern as
-`OPENPROJECT_DB_USER`) — `postgres/init/10-app-databases.sh` creates
-whatever role that resolves to; the database itself stays the fixed name
-"appflowy" either way.
+`multica/` is Multica's self-hosted server — `multica-backend` (Go API +
+WebSocket) and `multica-frontend` (Next.js web UI), each with its own
+Coolify domain (`SERVICE_FQDN_MULTICA_BACKEND_8080` /
+`SERVICE_FQDN_MULTICA_FRONTEND_3000`). It joins `hq-postgres` (role/db
+"multica", role name configurable via `MULTICA_DB_USER`, same
+configurable-role-name pattern as `OPENPROJECT_DB_USER`) — bring `postgres/`
+up first. It does not use `hq-rustfs`: without S3 configured, uploads land
+in its own `multica-backend-uploads` volume instead, matching upstream's
+documented fallback. Each team member's AI coding tool (Claude Code, Codex,
+etc.) is still driven by a local `multica` CLI + daemon running on that
+person's own machine, outside this stack — see upstream's
+[SELF_HOSTING.md](https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md)
+for connecting one.
 
-Every configurable value is a plain `${VAR}` with no default — Coolify is
-the secret mechanism, so every one of them (GoTrue credentials, the
-appflowy DB password, SMTP, OAuth, AI keys, MCP settings, etc.) must be set
-there explicitly before the stack will start cleanly.
-The websocket URL AppFlowy Web needs no manual var at all: it's built as
-`wss://${SERVICE_FQDN_NGINX_80}/ws/v2` directly in the compose file, reusing
-the same magic FQDN var that `nginx`'s own `SERVICE_FQDN_NGINX_80` entry
-resolves, just with the `wss://` scheme Coolify's `SERVICE_URL_*` vars can't
-produce on their own. See `appflowy/docker-compose.yml`'s header comment for
-the full list of adaptations from upstream.
-
+`JWT_SECRET` is required (generate with `openssl rand -hex 32`, set once,
+never rotate after real users exist). Set `FRONTEND_ORIGIN` to
+`multica-frontend`'s own HTTPS domain once Coolify assigns it, and
+`NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_WS_URL` on `multica-frontend` to
+`multica-backend`'s HTTPS domain, so the browser can reach the API
+directly. Configure `RESEND_API_KEY` or the `SMTP_*` vars for email
+verification codes — without either, codes only appear in
+`docker compose logs multica-backend`, which is fine for solo testing but
+not for a real team. Several optional upstream integrations (Google OAuth,
+GitHub App, chat-bot integrations, the server-side LLM assist layer, 2FA/
+passkeys, S3/CloudFront, Redis-backed rate limiting) were trimmed from the
+compose file entirely rather than left blank — see
+`multica/docker-compose.yml`'s header comment for the full list and how to
+add any of them back.
 
 ## Shared memory across agents
 
