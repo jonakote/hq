@@ -1,12 +1,12 @@
 services:
   # One-shot: sets webapp.* in config.yaml on the shared volume before
   # hermes starts (idempotent, safe on every deploy). No env var exists
-  # for these keys (and a known ${VAR}-expanded-port bug — see
-  # NousResearch/hermes-agent#160418 — rules out YAML interpolation).
-  hermes-webapp-init:
+  # for these keys (and a known ${VAR}-expanded-port bug, see
+  # NousResearch/hermes-agent#160418, rules out YAML interpolation).
+  hermes-init:
     image: nousresearch/hermes-agent:latest
-    # Inline, not a bind-mounted script — Coolify's artifact sync has
-    # twice left a stale/empty webapp-init.sh on the host (once as an
+    # Inline, not a bind-mounted script: Coolify's artifact sync has twice
+    # left a stale/empty webapp-init.sh on the host (once as an
     # auto-created directory, once as a 0-byte file never refreshed by
     # later deploys). Inlining into `command:` means Coolify only has to
     # sync this compose file itself, which it reliably does.
@@ -30,13 +30,36 @@ services:
 
   hermes:
     image: nousresearch/hermes-agent:latest
-    command: [gateway, run]
+    # multica-daemon.sh (next to this file, bind-mounted read-only) installs/
+    # logs in the Multica CLI and registers the Multica agent daemon
+    # (https://github.com/multica-ai/multica) as an s6 service inside this
+    # container, then execs the gateway. Running in the same container gives
+    # the daemon the real hermes runtime: the hermes CLI, this profile's
+    # config/provider keys, the shared filesystem and network namespace
+    # (tailnet included). Multica problems are logged and skipped; they
+    # never stop the gateway.
+    #
+    # Run through `sh` so the mounted file needs no exec bit. Coolify's
+    # artifact sync has left bind-mounted scripts in this stack missing (as
+    # an auto-created directory) or 0-byte before, so if the script is not
+    # a non-empty file, warn and start the gateway without the daemon.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        s=/opt/hq/multica-daemon.sh
+        if [ -f "$$s" ] && [ -s "$$s" ]; then
+          exec /bin/sh "$$s" hermes gateway run
+        fi
+        echo "hermes: $$s missing or empty (Coolify file sync?), starting without the Multica daemon" >&2
+        exec hermes gateway run
     restart: unless-stopped
     depends_on:
-      hermes-webapp-init:
+      hermes-init:
         condition: service_completed_successfully
     volumes:
       - hermes-data:/opt/data
+      - ./multica-daemon.sh:/opt/hq/multica-daemon.sh:ro
     environment:
       HERMES_HOME: /opt/data
       # Legacy dashboard (port 9119) is retired — the Webapp (9120) is the
@@ -49,6 +72,14 @@ services:
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
       API_SERVER_CORS_ORIGINS: "*"
+      # Multica daemon (multica-daemon.sh): backend/frontend public URLs of
+      # the multica/ stack, and a personal access token (mul_...) from
+      # Multica: Settings > Developer access > API tokens.
+      MULTICA_SERVER_URL: "${MULTICA_SERVER_URL}"
+      MULTICA_APP_URL: "${MULTICA_APP_URL}"
+      MULTICA_TOKEN: "${MULTICA_TOKEN}"
+      # Name this runtime shows under in Multica.
+      MULTICA_DAEMON_DEVICE_NAME: ${TS_HOSTNAME:-hermes}
     networks:
       - hq-postgres
     expose:
@@ -59,7 +90,9 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      # First boot on a fresh volume downloads the Multica CLI (~30s) before
+      # the gateway starts; later boots skip it.
+      start_period: 90s
 
   # Sidecar: shares hermes's network namespace (network_mode below), so
   # anything hermes binds to 0.0.0.0 (the Webapp on 9120) becomes directly
@@ -106,58 +139,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-
-  # Multica agent daemon (https://github.com/multica-ai/multica) — registers
-  # this deployment's `hermes` CLI as a runtime on the self-hosted Multica
-  # server (multica/ stack) so Multica agents can run tasks here. Same image
-  # + same hermes-data volume as `hermes`, so `hermes` is on PATH and shares
-  # its config/provider keys. The multica binary (/opt/data/.local/bin) and
-  # its login/daemon ID (/opt/data/.multica) persist on the volume, so it
-  # installs once and keeps a stable runtime identity across redeploys.
-  multica-daemon:
-    image: nousresearch/hermes-agent:latest
-    restart: unless-stopped
-    init: true
-    depends_on:
-      hermes:
-        condition: service_healthy
-    # Bypass the image's s6 /init on purpose: its cont-init reconciles
-    # per-profile gateway slots from the shared volume, which would start
-    # a duplicate gateway next to `hermes`. Just drop to the hermes user.
-    entrypoint: ["/command/s6-setuidgid", "hermes", "/bin/sh", "-c"]
-    # Logs in on every start: `multica auth status` exits 0 even when not
-    # authenticated, so it can't gate this.
-    command:
-      - |
-        set -eu
-        # An empty --token makes `multica login` fall back to an interactive
-        # prompt ("no input") and crash-loop; fail with a clear message instead.
-        for v in MULTICA_SERVER_URL MULTICA_APP_URL MULTICA_TOKEN; do
-          [ -n "$$(printenv "$$v" || true)" ] || { echo "multica-daemon: $$v is empty, set it on the Coolify resource and redeploy" >&2; sleep 300; exit 1; }
-        done
-        command -v multica >/dev/null 2>&1 || curl -fsSL https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.sh | MULTICA_BIN_DIR=/opt/data/.local/bin bash
-        multica config set server_url "$$MULTICA_SERVER_URL"
-        multica config set app_url "$$MULTICA_APP_URL"
-        multica login --token "$$MULTICA_TOKEN"
-        exec multica daemon start --foreground
-    environment:
-      HOME: /opt/data
-      HERMES_HOME: /opt/data
-      PATH: /opt/data/.local/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin
-      # Backend/frontend public URLs of the multica/ stack.
-      MULTICA_SERVER_URL: "${MULTICA_SERVER_URL}"
-      MULTICA_APP_URL: "${MULTICA_APP_URL}"
-      # Personal access token (mul_...) from Multica: Settings > API Tokens.
-      MULTICA_TOKEN: "${MULTICA_TOKEN}"
-      MULTICA_DAEMON_DEVICE_NAME: ${TS_HOSTNAME:-hermes}
-    volumes:
-      - hermes-data:/opt/data
-    healthcheck:
-      test: ["CMD-SHELL", "HOME=/opt/data /opt/data/.local/bin/multica daemon status --output json | grep -q '\"status\": \"running\"'"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 90s
 
 volumes:
   hermes-data:

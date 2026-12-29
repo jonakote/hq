@@ -72,9 +72,10 @@ etc.) is still driven by a local `multica` CLI + daemon running on that
 person's own machine, outside this stack — see upstream's
 [SELF_HOSTING.md](https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md)
 for connecting one. The one exception is the Hermes deployment itself:
-`hermes/` runs a `multica-daemon` sidecar (same image + `hermes-data`
-volume) that auto-installs the CLI, logs in with `MULTICA_TOKEN`, and
-registers its `hermes` CLI as a runtime. Set `MULTICA_SERVER_URL`,
+the `hermes` container runs the Multica daemon itself: `hermes/multica-daemon.sh`
+(bind-mounted read-only into the container) installs the CLI, logs in with
+`MULTICA_TOKEN`, and registers the daemon as an s6-supervised service next
+to the gateway, so it registers that container's `hermes` CLI as a runtime. Set `MULTICA_SERVER_URL`,
 `MULTICA_APP_URL`, and `MULTICA_TOKEN` (a `mul_...` personal access token
 from Multica's Settings > API Tokens) on the hermes Coolify resource.
 
@@ -140,10 +141,10 @@ written memories with `npx @vectorize-io/hindsight-coding-agents stats`.
 
 ## Hermes Webapp
 
-`hermes/docker-compose.yml` runs a `hermes-webapp-init` one-shot service
+`hermes/docker-compose.yml` runs a `hermes-init` one-shot service
 before `hermes` starts (`depends_on: condition: service_completed_successfully`).
-It sets `webapp.enabled`/`host`/`port` in `config.yaml` on the shared volume
-via `webapp-init.sh` — there's no env var for these keys (and a known bug
+It sets `webapp.enabled`/`host`/`port` in `config.yaml` on the shared volume,
+inline in the compose file — there's no env var for these keys (and a known bug
 with `${VAR}`-expanded ports — NousResearch/hermes-agent#160418 — rules out
 writing them as YAML interpolation anyway), so this runs on every deploy
 instead, idempotently, rather than needing a manual `docker exec` each time
