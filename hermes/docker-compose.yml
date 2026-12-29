@@ -82,8 +82,6 @@ services:
       MULTICA_TOKEN: "${MULTICA_TOKEN}"
       # Name this runtime shows under in Multica.
       MULTICA_DAEMON_DEVICE_NAME: ${TS_HOSTNAME:-hermes}
-    networks:
-      - hq-postgres
     expose:
       - "9120"
       - "8642"
@@ -145,10 +143,6 @@ services:
 volumes:
   hermes-data:
   tailscale-state:
-
-networks:
-  hq-postgres:
-    external: true
 
 configs:
   # The Multica daemon setup script run by the hermes service (see its
