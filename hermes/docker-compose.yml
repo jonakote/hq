@@ -130,6 +130,11 @@ services:
     command:
       - |
         set -eu
+        # An empty --token makes `multica login` fall back to an interactive
+        # prompt ("no input") and crash-loop; fail with a clear message instead.
+        for v in MULTICA_SERVER_URL MULTICA_APP_URL MULTICA_TOKEN; do
+          [ -n "$$(printenv "$$v" || true)" ] || { echo "multica-daemon: $$v is empty, set it on the Coolify resource and redeploy" >&2; sleep 300; exit 1; }
+        done
         command -v multica >/dev/null 2>&1 || curl -fsSL https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.sh | MULTICA_BIN_DIR=/opt/data/.local/bin bash
         multica config set server_url "$$MULTICA_SERVER_URL"
         multica config set app_url "$$MULTICA_APP_URL"
@@ -144,7 +149,7 @@ services:
       MULTICA_APP_URL: "${MULTICA_APP_URL}"
       # Personal access token (mul_...) from Multica: Settings > API Tokens.
       MULTICA_TOKEN: "${MULTICA_TOKEN}"
-      MULTICA_DAEMON_DEVICE_NAME: hermes
+      MULTICA_DAEMON_DEVICE_NAME: ${TS_HOSTNAME:-hermes}
     volumes:
       - hermes-data:/opt/data
     healthcheck:
