@@ -14,7 +14,7 @@ services:
     command:
       - |
         set -eu
-        hermes config set webapp.enabled true
+        hermes config set webapp.enabled "$$WEBAPP_SERVER_ENABLED"
         hermes config set webapp.host 0.0.0.0
         hermes config set webapp.port 9120
         if [ -n "$${HERMES_WEBAPP_PUBLIC_URL:-}" ]; then
@@ -23,6 +23,7 @@ services:
     environment:
       HERMES_HOME: /opt/data
       HERMES_WEBAPP_PUBLIC_URL: "${SERVICE_URL_HERMES}"
+      WEBAPP_SERVER_ENABLED: "${WEBAPP_SERVER_ENABLED:-true}"
     volumes:
       - hermes-data:/opt/data
     restart: "no"
@@ -44,7 +45,7 @@ services:
       # PKCE client, no secret). Create one at portal.nousresearch.com/
       # local-dashboards (format agent:{instance_id}).
       HERMES_DASHBOARD_OAUTH_CLIENT_ID: "${HERMES_DASHBOARD_OAUTH_CLIENT_ID}"
-      API_SERVER_ENABLED: "true"
+      API_SERVER_ENABLED: ${API_SERVER_ENABLED:-true}
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
       API_SERVER_CORS_ORIGINS: "*"
@@ -73,7 +74,7 @@ services:
       # Can't set Docker's own `hostname:` on a service using network_mode:
       # service:X (owned by the container it attaches to) — TS_HOSTNAME
       # controls the advertised tailnet node name independently.
-      TS_HOSTNAME: "hermes"
+      TS_HOSTNAME: ${TS_HOSTNAME:-hermes}
       TS_EXTRA_ARGS: "--ssh"
       # Tailscale's Docker image defaults to userspace networking (no real
       # tailscale0 interface, no kernel route for 100.64.0.0/10) unless this
