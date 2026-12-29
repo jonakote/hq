@@ -72,8 +72,8 @@ etc.) is still driven by a local `multica` CLI + daemon running on that
 person's own machine, outside this stack — see upstream's
 [SELF_HOSTING.md](https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md)
 for connecting one. The one exception is the Hermes deployment itself:
-the `hermes` container runs the Multica daemon itself: `hermes/multica-daemon.sh`
-(bind-mounted read-only into the container) installs the CLI, logs in with
+the `hermes` container runs the Multica daemon itself: a setup script (the
+`multica-daemon` entry under `configs:` in `hermes/docker-compose.yml`) installs the CLI, logs in with
 `MULTICA_TOKEN`, and registers the daemon as an s6-supervised service next
 to the gateway, so it registers that container's `hermes` CLI as a runtime. Set `MULTICA_SERVER_URL`,
 `MULTICA_APP_URL`, and `MULTICA_TOKEN` (a `mul_...` personal access token
