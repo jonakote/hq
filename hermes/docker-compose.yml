@@ -107,6 +107,53 @@ services:
       retries: 3
       start_period: 30s
 
+  # Multica agent daemon (https://github.com/multica-ai/multica) — registers
+  # this deployment's `hermes` CLI as a runtime on the self-hosted Multica
+  # server (multica/ stack) so Multica agents can run tasks here. Same image
+  # + same hermes-data volume as `hermes`, so `hermes` is on PATH and shares
+  # its config/provider keys. The multica binary (/opt/data/.local/bin) and
+  # its login/daemon ID (/opt/data/.multica) persist on the volume, so it
+  # installs once and keeps a stable runtime identity across redeploys.
+  multica-daemon:
+    image: nousresearch/hermes-agent:latest
+    restart: unless-stopped
+    init: true
+    depends_on:
+      hermes:
+        condition: service_healthy
+    # Bypass the image's s6 /init on purpose: its cont-init reconciles
+    # per-profile gateway slots from the shared volume, which would start
+    # a duplicate gateway next to `hermes`. Just drop to the hermes user.
+    entrypoint: ["/command/s6-setuidgid", "hermes", "/bin/sh", "-c"]
+    # Logs in on every start: `multica auth status` exits 0 even when not
+    # authenticated, so it can't gate this.
+    command:
+      - |
+        set -eu
+        command -v multica >/dev/null 2>&1 || curl -fsSL https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.sh | MULTICA_BIN_DIR=/opt/data/.local/bin bash
+        multica config set server_url "$$MULTICA_SERVER_URL"
+        multica config set app_url "$$MULTICA_APP_URL"
+        multica login --token "$$MULTICA_TOKEN"
+        exec multica daemon start --foreground
+    environment:
+      HOME: /opt/data
+      HERMES_HOME: /opt/data
+      PATH: /opt/data/.local/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin
+      # Backend/frontend public URLs of the multica/ stack.
+      MULTICA_SERVER_URL: "${MULTICA_SERVER_URL}"
+      MULTICA_APP_URL: "${MULTICA_APP_URL}"
+      # Personal access token (mul_...) from Multica: Settings > API Tokens.
+      MULTICA_TOKEN: "${MULTICA_TOKEN}"
+      MULTICA_DAEMON_DEVICE_NAME: hermes
+    volumes:
+      - hermes-data:/opt/data
+    healthcheck:
+      test: ["CMD-SHELL", "HOME=/opt/data /opt/data/.local/bin/multica daemon status --output json | grep -q '\"status\": \"running\"'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
 volumes:
   hermes-data:
   tailscale-state:

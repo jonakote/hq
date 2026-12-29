@@ -71,7 +71,12 @@ documented fallback. Each team member's AI coding tool (Claude Code, Codex,
 etc.) is still driven by a local `multica` CLI + daemon running on that
 person's own machine, outside this stack — see upstream's
 [SELF_HOSTING.md](https://github.com/multica-ai/multica/blob/main/SELF_HOSTING.md)
-for connecting one.
+for connecting one. The one exception is the Hermes deployment itself:
+`hermes/` runs a `multica-daemon` sidecar (same image + `hermes-data`
+volume) that auto-installs the CLI, logs in with `MULTICA_TOKEN`, and
+registers its `hermes` CLI as a runtime. Set `MULTICA_SERVER_URL`,
+`MULTICA_APP_URL`, and `MULTICA_TOKEN` (a `mul_...` personal access token
+from Multica's Settings > API Tokens) on the hermes Coolify resource.
 
 `JWT_SECRET` is required (generate with `openssl rand -hex 32`, set once,
 never rotate after real users exist). Set `FRONTEND_ORIGIN` to
