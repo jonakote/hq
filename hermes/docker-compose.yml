@@ -185,6 +185,7 @@ configs:
       BIN_DIR=/opt/data/.local/bin
       SCANDIR=/run/hermes-service
       SVC=multica-daemon
+      WRAPPER="$$BIN_DIR/hermes-multica"
       export PATH="$$BIN_DIR:$$PATH"
 
       log() { echo "multica-daemon.sh: $$*" >&2; }
@@ -222,16 +223,42 @@ configs:
               log "$$SCANDIR missing (not running under the image's s6 /init?)"
               return 1
           fi
+          mkdir -p "$$BIN_DIR" /opt/data/.multica
           tmp="$$SCANDIR/.$$SVC.tmp"   # dot-prefixed: s6-svscan ignores it
           rm -rf "$$tmp"
           mkdir -p "$$tmp"
+          # Multica probes `hermes acp --version` with a hard-coded 10s limit
+          # before registering the runtime; on this host that probe takes ~11s, so
+          # the daemon kept exiting with "version probe timed out". Point Multica
+          # (MULTICA_HERMES_PATH) at this wrapper: it answers exactly that probe
+          # from a cache the run script refreshes on every start (real hermes,
+          # 60s limit) and passes every other call straight to the real hermes.
+          cat > "$$WRAPPER" <<'EOF'
+      #!/bin/sh
+      cache=/opt/data/.multica/hermes-acp-version
+      if [ "$$#" -eq 2 ] && [ "$$1" = acp ] && [ "$$2" = --version ] && [ -s "$$cache" ]; then
+          cat "$$cache"
+          exit 0
+      fi
+      exec /opt/hermes/bin/hermes "$$@"
+      EOF
+          chmod 0755 "$$WRAPPER"
+
           # No secrets in here: the daemon uses the login saved in /opt/data/.multica.
           cat > "$$tmp/run" <<EOF
       #!/bin/sh
       export HOME=/opt/data HERMES_HOME=/opt/data
       export PATH=$$BIN_DIR:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin
+      export MULTICA_HERMES_PATH=$$WRAPPER
       exec 2>&1
       cd /opt/data
+      # Refresh the cached \`hermes acp --version\` answer for the wrapper.
+      if timeout 60 /opt/hermes/bin/hermes acp --version </dev/null >/opt/data/.multica/hermes-acp-version.tmp 2>/dev/null; then
+          mv /opt/data/.multica/hermes-acp-version.tmp /opt/data/.multica/hermes-acp-version
+      else
+          rm -f /opt/data/.multica/hermes-acp-version.tmp
+          echo "multica-daemon: hermes acp --version failed, the probe may time out"
+      fi
       # \`multica auth status\` exits 0 even when logged out, so match its text:
       # every logged-out message ("Not authenticated...", "Token is invalid or
       # expired...") tells you to run \`multica login\`. Without a login, wait
