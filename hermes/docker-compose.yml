@@ -61,7 +61,6 @@ services:
     configs:
       - source: multica-daemon
         target: /opt/hq/multica-daemon.sh
-        mode: 0444
     environment:
       HERMES_HOME: /opt/data
       # Legacy dashboard (port 9119) is retired — the Webapp (9120) is the
@@ -247,11 +246,23 @@ configs:
       exec 2>&1
       cd /opt/data
       # Refresh the cached \`hermes acp --version\` answer for the wrapper.
-      if timeout 60 /opt/hermes/bin/hermes acp --version </dev/null >/opt/data/.multica/hermes-acp-version.tmp 2>/dev/null; then
+      # On this 1 GB host the probe competes with the gateway's own startup
+      # and can take minutes, so allow 5m. A stale cache from an earlier run
+      # is fine to keep using. With no cache at all, Multica's own 10s probe
+      # would just fail, so don't start the daemon: log why and let s6 retry.
+      if timeout 300 /opt/hermes/bin/hermes acp --version </dev/null >/opt/data/.multica/hermes-acp-version.tmp 2>/opt/data/.multica/hermes-acp-version.err \\
+          && [ -s /opt/data/.multica/hermes-acp-version.tmp ]; then
           mv /opt/data/.multica/hermes-acp-version.tmp /opt/data/.multica/hermes-acp-version
       else
           rm -f /opt/data/.multica/hermes-acp-version.tmp
-          echo "multica-daemon: hermes acp --version failed, the probe may time out"
+          echo "multica-daemon: hermes acp --version failed or timed out (300s):"
+          tail -n 5 /opt/data/.multica/hermes-acp-version.err
+          if [ ! -s /opt/data/.multica/hermes-acp-version ]; then
+              echo "multica-daemon: no cached version yet, retrying in 60s"
+              sleep 60
+              exit 1
+          fi
+          echo "multica-daemon: using the cached version from an earlier run"
       fi
       # \`multica auth status\` exits 0 even when logged out, so match its text:
       # every logged-out message ("Not authenticated...", "Token is invalid or
