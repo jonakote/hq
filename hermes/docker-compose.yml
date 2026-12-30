@@ -69,6 +69,10 @@ services:
       # PKCE client, no secret). Create one at portal.nousresearch.com/
       # local-dashboards (format agent:{instance_id}).
       HERMES_DASHBOARD_OAUTH_CLIENT_ID: "${HERMES_DASHBOARD_OAUTH_CLIENT_ID}"
+      # Optional fixed session token (bearer / ?token= for the Desktop's
+      # "Session token" field, scripts). Leave unset in Coolify to keep
+      # OAuth-only sign-in; Hermes then uses a random per-start token.
+      HERMES_DASHBOARD_SESSION_TOKEN: "${HERMES_DASHBOARD_SESSION_TOKEN}"
       API_SERVER_ENABLED: ${API_SERVER_ENABLED:-true}
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: "${API_SERVER_KEY}"
