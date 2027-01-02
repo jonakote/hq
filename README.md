@@ -18,6 +18,7 @@ the host/Portainer level.
 | `paperclip/` | [Paperclip](https://github.com/paperclipai/paperclip) | Open-source self-hosted AI agent management/orchestration platform. |
 | `multica/` | [Multica](https://github.com/multica-ai/multica) | Self-hosted team workspace server for AI coding agents (web + API). |
 | `rustfs/` | [RustFS](https://github.com/rustfs/rustfs) | **Shared** S3-compatible object storage — see below. |
+| `cloudflared/` | [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) | Outbound tunnel connector routing Cloudflare traffic to Coolify's Traefik and the host's SSH — see below. |
 
 ## Shared Postgres
 
@@ -56,6 +57,18 @@ one-shot service — add a line there for a new app's bucket, the same way
 
 **Bring `rustfs/` up first** (or at least once) before any of the above —
 the `hq-rustfs` network has to exist for them to join it.
+
+## Cloudflare Tunnel
+
+`cloudflared/` runs the connector for a remotely-managed tunnel: create the
+tunnel in Cloudflare (Zero Trust > Networks > Tunnels), copy its token, and
+set it as `TUNNEL_TOKEN` on the Coolify resource — nothing else is
+configured here. It joins Coolify's own `coolify` network, so in the
+dashboard point web hostnames at `http://coolify-proxy:80` (and give those
+apps `http://` domains in Coolify) and an SSH hostname at
+`ssh://host.docker.internal:22`. `restart: unless-stopped` brings it back
+after a crash or reboot; keep direct SSH on port 22 open as a fallback
+anyway, since the tunnel goes down with Docker.
 
 ## Multica
 

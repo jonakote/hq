@@ -1,0 +1,40 @@
+# Cloudflare Tunnel connector (cloudflared) — remotely-managed tunnel.
+#
+# The tunnel and its public hostnames live in the Cloudflare dashboard
+# (Zero Trust > Networks > Tunnels); this container only dials out to
+# Cloudflare with TUNNEL_TOKEN, so no inbound ports are needed on the host.
+#
+# Public hostname targets to set in the dashboard:
+#   - Web apps:  http://coolify-proxy:80  (Coolify's Traefik picks the app by
+#                Host header; give those apps http:// domains in Coolify)
+#   - SSH:       ssh://host.docker.internal:22  (the host's own sshd —
+#                "localhost" here would be this container, not the server)
+#
+# Keep direct SSH on port 22 as a fallback: if Docker or this container is
+# down, SSH through the tunnel is down with it.
+services:
+  cloudflared:
+    image: "cloudflare/cloudflared:2026.12.2"
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN}"
+      # Fixed metrics address so the healthcheck below knows where /ready is.
+      TUNNEL_METRICS: "127.0.0.1:2000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - coolify
+    healthcheck:
+      # Image is distroless (no shell/curl); cloudflared's own `tunnel ready`
+      # hits /ready and exits non-zero until a tunnel connection registers.
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+networks:
+  # Coolify's own network, where its Traefik (coolify-proxy) lives.
+  coolify:
+    external: true
