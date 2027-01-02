@@ -36,7 +36,7 @@ services:
     # this container, then execs the gateway. Running in the same container
     # gives the daemon the real hermes runtime: the hermes CLI, this
     # profile's config/provider keys, the shared filesystem and network
-    # namespace (tailnet included). Multica problems are logged and
+    # namespace. Multica problems are logged and
     # skipped; they never stop the gateway, and neither does a missing
     # script (the guard below falls back to the plain gateway).
     command:
@@ -84,7 +84,7 @@ services:
       MULTICA_APP_URL: "${MULTICA_APP_URL}"
       MULTICA_TOKEN: "${MULTICA_TOKEN}"
       # Name this runtime shows under in Multica.
-      MULTICA_DAEMON_DEVICE_NAME: ${TS_HOSTNAME:-hermes}
+      MULTICA_DAEMON_DEVICE_NAME: ${MULTICA_DAEMON_DEVICE_NAME:-hermes}
     expose:
       - "9120"
       - "8642"
@@ -97,55 +97,8 @@ services:
       # the gateway starts; later boots skip it.
       start_period: 90s
 
-  # Sidecar: shares hermes's network namespace (network_mode below), so
-  # anything hermes binds to 0.0.0.0 (the Webapp on 9120) becomes directly
-  # reachable at this node's tailnet address — no proxying/tailscale-serve
-  # config needed. --ssh enables Tailscale SSH into this node itself.
-  tailscale:
-    image: tailscale/tailscale:latest
-    restart: unless-stopped
-    environment:
-      TS_AUTHKEY: "${TS_AUTHKEY}"
-      TS_STATE_DIR: /var/lib/tailscale
-      # Can't set Docker's own `hostname:` on a service using network_mode:
-      # service:X (owned by the container it attaches to) — TS_HOSTNAME
-      # controls the advertised tailnet node name independently.
-      TS_HOSTNAME: ${TS_HOSTNAME:-hermes}
-      TS_EXTRA_ARGS: "--ssh"
-      # Tailscale's Docker image defaults to userspace networking (no real
-      # tailscale0 interface, no kernel route for 100.64.0.0/10) unless this
-      # is explicitly disabled — even with NET_ADMIN/NET_RAW and /dev/net/tun
-      # already granted below. Without it, other containers sharing this
-      # netns (hermes) cannot reach tailnet IPs; only tailscaled's own CLI/
-      # localapi calls (status, ping) work, which is misleading when probing.
-      TS_USERSPACE: "false"
-    volumes:
-      - tailscale-state:/var/lib/tailscale
-      - /dev/net/tun:/dev/net/tun
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    # Joins hermes's netns directly instead of its own network — required
-    # for the 0.0.0.0-bind-becomes-tailnet-reachable trick above. A service
-    # with network_mode set cannot also have its own `networks:` key.
-    network_mode: "service:hermes"
-    depends_on:
-      - hermes
-    healthcheck:
-      # No official HEALTHCHECK ships with this image (tailscale/tailscale#12758) —
-      # `tailscale status` exits non-zero when not logged in/connected, the
-      # community-standard liveness check for this image.
-      test: ["CMD", "tailscale", "status"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-
 volumes:
   hermes-data:
-  tailscale-state:
 
 configs:
   # The Multica daemon setup script run by the hermes service (see its
