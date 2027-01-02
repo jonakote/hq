@@ -14,7 +14,7 @@
 # down, SSH through the tunnel is down with it.
 services:
   cloudflared:
-    image: "cloudflare/cloudflared:2026.12.2"
+    image: "cloudflare/cloudflared:latest"
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
